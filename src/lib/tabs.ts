@@ -47,6 +47,7 @@ export const renamedTab = (list: string[], from: string, to: string) => list.map
 export function tabKey(e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "metaKey" | "shiftKey" | "code" | "key">): number | "next" | "prev" | null {
   if (!e.ctrlKey || e.altKey || e.metaKey) return null;
   if (e.code === "Tab" || e.key === "Tab") return e.shiftKey ? "prev" : "next";
-  const n = !e.shiftKey && /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+  // 매크로 프로그램이나 특수 키보드는 자리(code) 없이 글자만 보내기도 한다
+  const n = !e.shiftKey && (e.code ? /^(?:Digit|Numpad)([1-9])$/.exec(e.code) : /^([1-9])$/.exec(e.key));
   return n ? Number(n[1]) : null;
 }

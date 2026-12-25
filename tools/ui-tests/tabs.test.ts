@@ -45,4 +45,7 @@ test("단축키: 한글 상태에서도 자리로, 다른 키와 헷갈리지 �
   assert.equal(k("Digit1", { shiftKey: true }), null);
   assert.equal(k("Tab", { ctrlKey: false }), null);
   assert.equal(k("F1"), null);
+  assert.equal(k("", { key: "2" }), 2, "자리 없이 글자만 보내는 매크로·특수 키보드");
+  assert.equal(k("", { key: "b" }), null);
+  assert.equal(k("KeyB", { key: "2" }), null);
 });

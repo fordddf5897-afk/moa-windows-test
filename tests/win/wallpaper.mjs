@@ -78,7 +78,7 @@ const wait = async (f, ms) => {
 /** Ctrl(+Shift)+키. 진짜 키보드로, Wine 에는 PowerShell 이 없어서 디버그 통로로 */
 const wine = existsSync("C:\\windows\\system32\\winecfg.exe");
 const ctrl = async (key, shift = false) => {
-  if (!wine) return hand(`keys ^${shift ? "+" : ""}${key === "Tab" ? "{TAB}" : key}`);
+  if (!wine) return hand(`press 17 ${shift ? "16 " : ""}${key === "Tab" ? 9 : key.charCodeAt(0)}`);
   const at = { key, code: key === "Tab" ? "Tab" : "Digit" + key, windowsVirtualKeyCode: key === "Tab" ? 9 : key.charCodeAt(0), modifiers: shift ? 10 : 2 };
   await cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...at });
   await cdp("Input.dispatchKeyEvent", { type: "keyUp", ...at });
@@ -189,13 +189,17 @@ try {
 
   // ---------- 0.25.0 탭 단축키 · 순서 · 숨기기 (진짜 키보드와 마우스)
   const tabs = () => js(`return $$("[data-tab]").map((t) => t.dataset.tab)`);
-  const now = () => js(`return $(".tab.on").dataset.tab`);
+  const now = () => js(`return $(".tab.on")?.dataset.tab ?? "탭 줄이 안 보임"`);
   await ctrl("2");
   check(await until(`return $(".tab.on").dataset.tab === "all"`, 4000), "Ctrl+2 = 둘째 탭", await now());
   await ctrl("Tab");
   check(await until(`return $(".tab.on").dataset.tab === "games"`, 4000), "Ctrl+Tab = 다음 탭", await now());
   await ctrl("Tab", true);
   check(await until(`return $(".tab.on").dataset.tab === "all"`, 4000), "Ctrl+Shift+Tab = 이전 탭", await now());
+  if (!wine) {
+    hand("keys ^3"); // 자리 번호 없이 글자만 보내는 키보드·매크로
+    check(await until(`return $(".tab.on")?.dataset.tab === "games"`, 4000), "매크로처럼 보낸 Ctrl+3", await now());
+  }
   await type(".search input", "abc");
   await until(`return !$(".tabs")`);
   await ctrl("7");
