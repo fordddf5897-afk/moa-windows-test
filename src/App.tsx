@@ -7,6 +7,8 @@ import { aliasOf, gameKind, genresOf, groupGames, indexGames, infoKind, infoStat
 import { DELETE_KEY, textFirst } from "./lib/deleteKey";
 import { dropTarget } from "./lib/dropTarget";
 import { player } from "./lib/player";
+import { isQuitKey, type Doing } from "./lib/quit";
+import { whatIsOn } from "./lib/quitHold";
 import { useSideButtons } from "./lib/stops";
 import { BASE_TABS, canHide, orderTabs, renamedTab, shownTabs, tabKey, tabName } from "./lib/tabs";
 import { videoPlayer } from "./lib/videoPlayer";
@@ -38,11 +40,13 @@ import { FolderDialog } from "./components/FolderDialog";
 import { PromptDialog } from "./components/PromptDialog";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { QuickPanel } from "./components/QuickPanel";
+import { QuitDialog } from "./components/QuitDialog";
 import { SortBar, sortChoice } from "./components/SortBar";
 import { ViewBar } from "./components/ViewBar";
 import { RemoveDialog, type RemoveStart } from "./components/RemoveDialog";
 import { TabBar } from "./components/TabBar";
 import { UnsureDialog } from "./components/UnsureDialog";
+import { unsavedWall } from "./components/WallpaperSettings";
 import { WallpaperView } from "./components/WallpaperView";
 import { WallpaperWidget } from "./components/WallpaperWidget";
 import {
@@ -58,7 +62,7 @@ import {
   TallIcon,
 } from "./components/Icons";
 
-// Tabs: "home" | "all" | "games" | "gallery" | "video" | "music" | "wallpaper" | "bangju" | "cat:<name>"
+// Tabs: "home" | "all" (= 앱, 0.26.0부터 게임 빼고) | "games" | "gallery" | "video" | "music" | "wallpaper" | "bangju" | "cat:<name>"
 type Tab = string;
 
 interface PromptState {
@@ -77,6 +81,8 @@ interface MenuState {
   app?: AppView;
   /** 0.25.0: 탭 줄의 메뉴 ("" = 빈 곳) */
   tab?: Tab;
+  /** 0.26.0: ✕ 버튼의 메뉴 */
+  close?: boolean;
 }
 
 /** 위에 메뉴·창·설정·크게 보기·영상이 떠 있거나 드래그로 고르는 중이면 탭을 옮기지 않는다 */
@@ -146,6 +152,10 @@ export default function App() {
   const [removing, setRemoving] = useState<{ app: AppView; start: RemoveStart } | null>(null);
   const [unsure, setUnsure] = useState(false);
   const [shown, setShown] = useState(true);
+  /** 0.26.0: 하던 일이 있는데 완전히 종료를 눌렀다 → 물어보는 중 */
+  const [quitting, setQuitting] = useState<Doing[] | null>(null);
+  const quitRef = useRef(quitting);
+  quitRef.current = quitting;
 
   const showToast = useCallback((msg: string, ms = 3200) => {
     setToast(msg);
@@ -215,15 +225,21 @@ export default function App() {
         setMenu(null);
         setEditing(false);
         setShown(false);
+        setQuitting(null);
         contentRef.current?.scrollTo(0, 0);
       }),
       api.onShown(() => {
         setShown(true);
         setShownCount((k) => k + 1);
+        if (quitRef.current) return; // 종료할지 물어보려고 연 창: 그 창의 버튼에 있게
         searchRef.current?.focus();
         searchRef.current?.select(); // 떠 있던 창을 앞으로 부른 때: 전에 찾던 말이 남아 있으면 바로 새로 칠 수 있게
       }),
       api.onOpenSettings(() => setShowSettings(true)),
+      api.onQuit(() => {
+        void api.quitHeard(); // 들었다고 바로 알린다 (대답이 없으면 본체가 그냥 끝낸다)
+        void tryQuit.current(true);
+      }),
       api.onWindowSize(setWinSize),
       api.onDragDrop(onDrop),
     ];
@@ -497,7 +513,8 @@ export default function App() {
   // '플레이 시간'은 게임 탭에만 있는 정렬 → 다른 탭에서는 가장 비슷한 '많이 쓴 순'
   const plainSort = sortBy === "played" ? "launches" : sortBy;
   const sorted = useCallback((apps: AppView[]) => sortApps(apps, plainSort, sortDesc), [plainSort, sortDesc]);
-  const all = useMemo(() => sorted(visible), [visible, sorted]);
+  const everything = useMemo(() => sorted(visible), [visible, sorted]); // 홈의 첫 화면 (아직 고정한 것이 없을 때)
+  const all = useMemo(() => everything.filter((a) => a.kind !== "game"), [everything]); // 0.26.0 '앱' 탭: 게임은 게임 탭에만
   const categories = lib?.categories ?? [];
   const gameIdx = useMemo(() => indexGames(bjGames?.games ?? []), [bjGames]);
   const gameOf = useCallback((a: AppView) => (bjGames ? matchGame(a, gameIdx) : undefined), [bjGames, gameIdx]);
@@ -575,14 +592,14 @@ export default function App() {
   const tabApps = useCallback(
     (t: Tab): AppView[] => {
       // Same order as rendered on Home (first run also shows the full list).
-      if (t === "home") return pinned.length || frequent.length ? [...pinned, ...frequent, ...newApps] : [...newApps, ...all];
+      if (t === "home") return pinned.length || frequent.length ? [...pinned, ...frequent, ...newApps] : [...newApps, ...everything];
       if (t === "all") return all;
       if (t === "games") return games;
       if (t === "bangju" || t === "gallery" || t === "video" || t === "music" || t === "wallpaper") return [];
       const c = t.slice(4);
       return sorted(visible.filter((a) => a.categories.includes(c)));
     },
-    [pinned, frequent, newApps, all, games, visible, sorted],
+    [pinned, frequent, newApps, everything, all, games, visible, sorted],
   );
 
   // 플레이 기록을 보는 동안에는 타일이 없다 (화살표·Enter·Delete 가 안 보이는 게임에 듣지 않게)
@@ -815,8 +832,8 @@ export default function App() {
         ],
       },
       {
-        label: app.kind === "game" ? "게임 탭에서 빼기 (전체 탭에는 남아요)" : "게임 탭에 넣기",
-        onClick: () => call(() => api.setKind(app.id, app.kind === "game" ? "app" : "game")),
+        label: app.kind === "game" ? "앱 탭으로 옮기기" : "게임 탭으로 옮기기",
+        onClick: () => call(() => api.setKind(app.id, app.kind === "game" ? "app" : "game"), `'${app.name}'을(를) ${app.kind === "game" ? "앱" : "게임"} 탭으로 옮겼어요`),
       },
     );
     // 도구 같은 것이 게임으로 들어왔을 때 — 방주 목록에서도 빠지고, 다시 찾아도 안 들어온다
@@ -867,6 +884,52 @@ export default function App() {
     return items;
   };
 
+  /** 0.26.0: ✕ 버튼의 오른쪽 클릭 */
+  const closeMenu = (): MenuItem[] => [
+    { label: "숨기기", hint: "Esc", onClick: () => void api?.hideWindow() },
+    { label: "완전히 종료", hint: "Ctrl+Q", onClick: () => void tryQuit.current() },
+    { label: "✕를 누르면 완전히 종료", checked: !!settings?.closeQuits, separatorBefore: true, onClick: () => void savePatch({ closeQuits: !settings?.closeQuits }) },
+  ];
+
+  // ---------- 완전히 종료 (0.26.0) ----------
+  const quitNow = async () => {
+    await videoPlayer.settle().catch(() => {}); // 보던 영상의 자리
+    await api?.quitApp();
+  };
+  const checking = useRef(false);
+  /** 하던 일이 없으면 바로 종료하고, 있으면 물어본다. outside = 창 밖에서 눌렀다 (알림 아이콘·작업 표시줄) → 창을 앞으로 */
+  const tryQuit = useRef<(outside?: boolean) => Promise<void>>(async () => {});
+  tryQuit.current = async (outside = false) => {
+    if (!api || checking.current) return;
+    checking.current = true;
+    try {
+      const list = await whatIsOn(api, unsavedWall());
+      if (!list.length) return await quitNow();
+      setMenu(null);
+      setQuitting(list);
+      if (outside) await api.frontWindow();
+    } catch (e) {
+      showToast(errorText(e));
+    } finally {
+      checking.current = false;
+    }
+  };
+  useEffect(() => {
+    // 어느 화면에서든 (글자 칸·영상·창이 떠 있어도). 물어보는 중에 한 번 더 누르면 종료
+    const onKey = (e: KeyboardEvent) => {
+      if (!isQuitKey(e) || document.querySelector(".hotkey-input.recording")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (quitRef.current) void quitNowRef.current();
+      else void tryQuit.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  const quitNowRef = useRef(quitNow);
+  quitNowRef.current = quitNow;
+
   // ---------- keyboard ----------
   const moveSelection = useCallback(
     (dir: "left" | "right" | "up" | "down") => {
@@ -915,7 +978,7 @@ export default function App() {
       }
       if (e.isComposing) return;
       // Esc closes the top-most layer first.
-      if (gameInfo || gameJob || infoSetup || infoPick || infoLog || ask || removing || unsure || packing) return; // 이 창들은 Esc·Enter 를 스스로 받는다
+      if (gameInfo || gameJob || infoSetup || infoPick || infoLog || ask || removing || unsure || packing || quitting) return; // 이 창들은 Esc·Enter 를 스스로 받는다
       if (e.key === "Escape" && (menu || prompt || folder || showSettings || showQuick)) {
         e.preventDefault();
         if (prompt) setPrompt(null);
@@ -997,7 +1060,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [api, menu, prompt, folder, showSettings, showQuick, gameInfo, gameJob, infoSetup, infoPick, infoLog, ask, removing, unsure, packing, editing, navList, selectedId, query, tabs, moveSelection, launch, call, filesOpen, openFind]);
+  }, [api, menu, prompt, folder, showSettings, showQuick, gameInfo, gameJob, infoSetup, infoPick, infoLog, ask, removing, unsure, packing, quitting, editing, navList, selectedId, query, tabs, moveSelection, launch, call, filesOpen, openFind]);
 
   // 0.25.0: Ctrl+1~9 = 그 번째 탭, Ctrl+Tab · Ctrl+Shift+Tab = 다음 · 이전 탭. 검색하는 중이거나 글자 칸에 있어도 된다.
   // 다른 화면들의 키보다 먼저 받는다 (capture) — 위에 메뉴·창·크게 보기·영상이 떠 있으면 아무것도 안 한다.
@@ -1206,8 +1269,8 @@ export default function App() {
           )}
           {!pinned.length && !frequent.length && (
             <>
-              <div className="section-title">전체 앱</div>
-              <AppGrid apps={all} {...gridProps} />
+              <div className="section-title">{allGames.length ? "모든 앱과 게임" : "모든 앱"}</div>
+              <AppGrid apps={everything} {...gridProps} />
             </>
           )}
         </>
@@ -1256,7 +1319,13 @@ export default function App() {
             <>
               아직 게임이 없어요.
               <br />
-              <span className="muted">설정 → 게임·포터블 프로그램 폴더에서 게임 폴더를 추가하거나, 앱을 오른쪽 클릭해서 '게임 탭에 넣기'를 눌러 보세요.</span>
+              <span className="muted">설정 → 게임·포터블 프로그램 폴더에서 게임 폴더를 추가하거나, 앱을 오른쪽 클릭해서 '게임 탭으로 옮기기'를 눌러 보세요.</span>
+            </>
+          ) : tab === "all" ? (
+            <>
+              아직 앱이 없어요.
+              <br />
+              <span className="muted">실행 파일이나 바로가기를 이 창에 끌어다 놓으면 추가돼요.</span>
             </>
           ) : (
             <>
@@ -1304,6 +1373,15 @@ export default function App() {
           </>
         ) : (
           <AppGrid apps={list} {...gridProps} />
+        )}
+        {tab === "all" && allGames.length > 0 && (
+          <p className="elsewhere muted">
+            게임 {allGames.length.toLocaleString()}개는{" "}
+            <button className="link-btn inline" onClick={() => goTab("games")}>
+              게임 탭
+            </button>
+            에 있어요.
+          </p>
         )}
       </>
     );
@@ -1368,7 +1446,12 @@ export default function App() {
         >
           {winSize.maximized ? <RestoreIcon /> : <MaximizeIcon />}
         </button>
-        <button className="icon-btn" title="닫기 (Esc)" onClick={() => api.hideWindow()}>
+        <button
+          className="icon-btn"
+          title={settings.closeQuits ? "완전히 종료 (Ctrl+Q)\n숨기기만 하려면 Esc" : "알림 아이콘으로 숨기기 (Esc)\n완전히 종료는 Ctrl+Q나 오른쪽 클릭"}
+          onClick={() => (settings.closeQuits ? void tryQuit.current() : void api.hideWindow())}
+          onContextMenu={(e) => setMenu({ close: true, x: e.clientX, y: e.clientY })}
+        >
           <CloseIcon />
         </button>
       </header>
@@ -1436,7 +1519,9 @@ export default function App() {
               })()}
             </>
           ) : (
-            <>앱 {visible.length}개</>
+            <>
+              앱 {all.length.toLocaleString()}개{allGames.length > 0 && ` · 게임 ${allGames.length.toLocaleString()}개`}
+            </>
           )}
           {lib?.scanning && <span className="scanning"> · 프로그램 찾는 중…</span>}
         </span>
@@ -1447,7 +1532,7 @@ export default function App() {
             </>
           ) : (
             <>
-              <kbd>{settings.hotkey}</kbd> 열기·닫기 <kbd>Ctrl+1~9</kbd> 탭 이동 <kbd>Esc</kbd> 닫기
+              <kbd>{settings.hotkey}</kbd> 열기·닫기 <kbd>Ctrl+1~9</kbd> 탭 이동 <kbd>Esc</kbd> 숨기기 <kbd>Ctrl+Q</kbd> 종료
             </>
           )}
         </span>
@@ -1465,8 +1550,8 @@ export default function App() {
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          title={menu.app?.name ?? (menu.tab ? tabName(menu.tab) : "탭")}
-          items={menu.app ? appMenu(menu.app) : tabMenu(menu.tab ?? "")}
+          title={menu.close ? "모아 닫기" : (menu.app?.name ?? (menu.tab ? tabName(menu.tab) : "탭"))}
+          items={menu.close ? closeMenu() : menu.app ? appMenu(menu.app) : tabMenu(menu.tab ?? "")}
           onClose={() => setMenu(null)}
         />
       )}
@@ -1517,6 +1602,7 @@ export default function App() {
           tabs={allTabs}
           hiddenTabs={hiddenTabs}
           onTabs={(order, hidden) => void call(() => saveTabs(order, hidden))}
+          onQuit={() => void tryQuit.current()}
         />
       )}
 
@@ -1635,6 +1721,18 @@ export default function App() {
             setAsk(null);
             setTimeout(() => searchRef.current?.focus(), 20);
           }}
+        />
+      )}
+
+      {quitting && (
+        <QuitDialog
+          list={quitting}
+          onStay={() => setQuitting(null)}
+          onHide={() => {
+            setQuitting(null);
+            void api.hideWindow();
+          }}
+          onQuit={() => void quitNow()}
         />
       )}
 

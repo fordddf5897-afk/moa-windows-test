@@ -21,6 +21,7 @@
 //!   video.rs     0.18.0 영상: 방주's ffmpeg for formats the window cannot play, subtitles, openings, how far it was watched
 //!   videoinfo.rs 0.18.0 what is in a video, ffmpeg arguments, subtitle letters (pure, tested in tools/logic-tests)
 //!   soundmatch.rs 0.18.0 the song two episodes share = the opening (pure, tested in tools/logic-tests)
+//!   quit.rs      0.26.0 완전히 종료: ask the page what is still going on, then end
 //!   window.rs    show/hide/toggle of the popup, window-size buttons
 //!   geometry.rs  math for "세로로 최대화" (tested in tools/logic-tests)
 //!   tray.rs      tray icon + menu
@@ -43,6 +44,7 @@ mod mediainfo;
 mod models;
 mod playtime;
 mod playwatch;
+mod quit;
 mod scan;
 mod scanner;
 mod shell;
@@ -164,6 +166,7 @@ pub fn run() {
                 plays_on: AtomicBool::new(false),
                 media: Default::default(),
                 video: Default::default(),
+                quit: Default::default(),
             });
 
             tray::create(&handle)?;
@@ -204,10 +207,15 @@ pub fn run() {
             WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
                 window::report_size(window.app_handle());
             }
-            // Alt+F4 / close: hide to tray instead of quitting.
+            // Alt+F4 / close: hide to tray, or end for good when the person chose that for ✕ (0.26.0).
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
-                window::hide(window.app_handle());
+                let app = window.app_handle();
+                if app.state::<AppState>().settings().close_quits {
+                    quit::ask(app);
+                } else {
+                    window::hide(app);
+                }
             }
             _ => {}
         })
@@ -246,6 +254,8 @@ pub fn run() {
             commands::open_data_dir,
             commands::app_info,
             commands::quit_app,
+            commands::quit_heard,
+            commands::front_window,
             commands::bangju_status,
             commands::bangju_connect,
             commands::bangju_disconnect,

@@ -185,7 +185,13 @@ export class VideoPlayer {
     else delete m[key];
     this.notes = { ...this.notes, [part]: m };
     this.noteSubs.forEach((s) => s());
-    void this.api?.videoNote(part, key, v).catch(() => {});
+    this.wrote = this.api?.videoNote(part, key, v).catch(() => {}) ?? Promise.resolve();
+  }
+  private wrote: Promise<unknown> = Promise.resolve();
+  /** 0.26.0: 모아를 종료하기 전에 본 곳을 적고, 다 적힐 때까지 기다린다 */
+  async settle() {
+    this.keep(true);
+    await this.wrote;
   }
   private fileNote(v: Video, patch: Partial<FileNote>) {
     const k = fileKey(v);

@@ -22,6 +22,8 @@ interface Props {
   tabs: string[];
   hiddenTabs: string[];
   onTabs: (order: string[], hidden: string[]) => void;
+  /** 0.26.0: 완전히 종료 (하던 일이 있으면 물어본다) */
+  onQuit: () => void;
 }
 
 const ACCENTS = ["#7c6cff", "#4c8dff", "#10b981", "#f59e0b", "#ef4444", "#ec4899", "#06b6d4", "#a3a3a3"];
@@ -97,7 +99,7 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
   );
 }
 
-export function SettingsPanel({ api, settings, categories, hiddenApps, onChange, onClose, onToast, onAddFolder, onRenameCategory, tabs, hiddenTabs, onTabs }: Props) {
+export function SettingsPanel({ api, settings, categories, hiddenApps, onChange, onClose, onToast, onAddFolder, onRenameCategory, tabs, hiddenTabs, onTabs, onQuit }: Props) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => {
     api.appInfo().then(setInfo).catch(() => {});
@@ -172,17 +174,26 @@ export function SettingsPanel({ api, settings, categories, hiddenApps, onChange,
         <div className="settings-body">
           <section>
             <h4>일반</h4>
-            <Row title="열기 단축키" desc="어디서든 이 키로 런처를 열고 닫아요.">
+            <Row title="열기 단축키" desc="어디서든 이 키로 모아를 열고 숨겨요.">
               <HotkeyInput value={settings.hotkey} onCommit={(hotkey) => save({ hotkey })} />
             </Row>
             {info?.hotkeyError && <p className="error-text">{info.hotkeyError}</p>}
-            <Row title="윈도우 시작할 때 자동 실행" desc="로그인하면 트레이에 조용히 켜져 있어요.">
+            <Row title="윈도우 시작할 때 자동 실행" desc="로그인하면 알림 아이콘에 조용히 켜져 있어요.">
               <Toggle checked={settings.autostart} onChange={(autostart) => save({ autostart })} />
             </Row>
             <Row title="다른 곳을 클릭하면 숨기기" desc="켜면 팝업처럼 바로 숨고, 끄면 보통 창처럼 남아 있어요.">
               <Toggle checked={settings.hideOnBlur} onChange={(hideOnBlur) => save({ hideOnBlur })} />
             </Row>
-            <Row title="프로그램을 실행하면 닫기">
+            <Row title="닫기 버튼(✕)을 누르면" desc={settings.closeQuits ? "완전히 꺼져요. 하던 일이 있으면 먼저 물어봐요. 다시 쓰려면 모아를 새로 켜야 해요." : `알림 아이콘에 남아 있어서 ${settings.hotkey}로 바로 열려요. 완전히 종료하려면 Ctrl+Q를 눌러요.`}>
+              <div className="seg" role="radiogroup" aria-label="닫기 버튼을 누르면">
+                {([[false, "숨기기"], [true, "완전히 종료"]] as const).map(([on, label]) => (
+                  <button key={label} role="radio" aria-checked={settings.closeQuits === on} className={settings.closeQuits === on ? "on" : ""} onClick={() => save({ closeQuits: on })}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </Row>
+            <Row title="프로그램을 실행하면 숨기기">
               <Toggle checked={settings.hideAfterLaunch} onChange={(hideAfterLaunch) => save({ hideAfterLaunch })} />
             </Row>
           </section>
@@ -340,7 +351,7 @@ export function SettingsPanel({ api, settings, categories, hiddenApps, onChange,
             <p className="muted">Moa Launcher {info?.version}</p>
             <div className="btn-row">
               <button className="btn" onClick={() => api.openDataDir()}>설정 파일 폴더 열기</button>
-              <button className="btn danger" onClick={() => api.quitApp()}>런처 완전히 종료</button>
+              <button className="btn danger" onClick={onQuit} title="Ctrl+Q">모아 완전히 종료</button>
             </div>
           </section>
         </div>

@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, type Api } from "../lib/api";
+import { useHold } from "../lib/quitHold";
 import { DELETE_KEY } from "../lib/deleteKey";
 import { setMany, useDragPick } from "../lib/dragPick";
 import type { CleanResult, Leftover, ProgramRemoveResult } from "../lib/types";
@@ -48,6 +49,13 @@ export function ProgramRemoveDialog({
   const first = useRef<HTMLButtonElement>(null);
   const alive = useRef(true);
   const busy = phase.kind === "run" || phase.kind === "clean";
+  useHold(
+    phase.kind === "run"
+      ? { what: keys.length > 1 ? `프로그램 ${keys.length}개 제거` : "프로그램 제거", note: "제거는 그대로 진행돼요. 남은 찌꺼기는 [프로그램 지우기]에서 다시 찾을 수 있어요.", cmd: "programs.remove" }
+      : phase.kind === "left"
+        ? { what: "남은 찌꺼기 고르기", note: "종료하면 이 목록이 닫혀요. [프로그램 지우기]에서 다시 찾을 수 있어요." }
+        : null,
+  );
 
   useEffect(() => first.current?.focus(), [phase.kind]);
   // 방주 확인 창·제거 창이 앞에 뜨는 동안 모아가 (팝업처럼) 숨지 않게 붙잡아 둔다. 닫으면 놓는다.

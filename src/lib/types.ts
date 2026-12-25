@@ -103,6 +103,8 @@ export interface Settings {
   /** 0.25.0: 탭 순서와 숨긴 탭 ("home" · "games" · "cat:이름" …). 비어 있으면 처음 그대로 (lib/tabs.ts) */
   tabOrder: string[];
   tabsHidden: string[];
+  /** 0.26.0: ✕(와 Alt+F4)를 누르면 알림 아이콘으로 숨지 않고 완전히 종료 */
+  closeQuits: boolean;
 }
 
 // ---- 0.24.0 바탕화면 변경기 (src-tauri/src/wallpaper.rs, 답의 모양은 그 프로그램의 wallpaper.status) ----

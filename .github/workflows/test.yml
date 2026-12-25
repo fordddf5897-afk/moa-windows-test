@@ -148,6 +148,11 @@ jobs:
         continue-on-error: true
         run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script wallpaper.mjs
 
+      - name: 완전히 종료 (진짜 exe + 진짜 방주)
+        id: quit
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script quit.mjs
+
       - name: 결과 요약
         if: always()
         run: |
@@ -156,7 +161,7 @@ jobs:
             "# Moa Launcher 윈도우 시험",
             "",
             "- 커밋 ``$("${{ github.sha }}".Substring(0,7))`` · $(rustc --version)",
-            "- 단위 시험+윈도우 확인: **${{ steps.tests.outcome }}** · exe 빌드: **${{ steps.build.outcome }}** · 켜 보기: **${{ steps.smoke.outcome }}** · 한 번만 열림: **${{ steps.open.outcome }}** · 표지: **${{ steps.cover.outcome }}** · 갤러리·음악: **${{ steps.media.outcome }}** · 영상: **${{ steps.video.outcome }}** · 중복 찾기: **${{ steps.dups.outcome }}** · 사진 고르기: **${{ steps.picks.outcome }}** · 하위 폴더 풀기: **${{ steps.unwrap.outcome }}** · 자동 분류: **${{ steps.rules.outcome }}** · 게임 관리: **${{ steps.games.outcome }}** · 바탕화면: **${{ steps.wallpaper.outcome }}**",
+            "- 단위 시험+윈도우 확인: **${{ steps.tests.outcome }}** · exe 빌드: **${{ steps.build.outcome }}** · 켜 보기: **${{ steps.smoke.outcome }}** · 한 번만 열림: **${{ steps.open.outcome }}** · 표지: **${{ steps.cover.outcome }}** · 갤러리·음악: **${{ steps.media.outcome }}** · 영상: **${{ steps.video.outcome }}** · 중복 찾기: **${{ steps.dups.outcome }}** · 사진 고르기: **${{ steps.picks.outcome }}** · 하위 폴더 풀기: **${{ steps.unwrap.outcome }}** · 자동 분류: **${{ steps.rules.outcome }}** · 게임 관리: **${{ steps.games.outcome }}** · 바탕화면: **${{ steps.wallpaper.outcome }}** · 완전히 종료: **${{ steps.quit.outcome }}**",
             ""
           ) -join "`n"
           Set-Content (Join-Path $env:MOA_OUT '0-head.md') $head -Encoding utf8
@@ -181,7 +186,7 @@ jobs:
           retention-days: 7
 
       - name: 실패가 있으면 빨간불
-        if: steps.tests.outcome == 'failure' || steps.smoke.outcome == 'failure' || steps.open.outcome == 'failure' || steps.cover.outcome == 'failure' || steps.media.outcome == 'failure' || steps.video.outcome == 'failure' || steps.dups.outcome == 'failure' || steps.picks.outcome == 'failure' || steps.unwrap.outcome == 'failure' || steps.rules.outcome == 'failure' || steps.games.outcome == 'failure' || steps.wallpaper.outcome == 'failure'
+        if: steps.tests.outcome == 'failure' || steps.smoke.outcome == 'failure' || steps.open.outcome == 'failure' || steps.cover.outcome == 'failure' || steps.media.outcome == 'failure' || steps.video.outcome == 'failure' || steps.dups.outcome == 'failure' || steps.picks.outcome == 'failure' || steps.unwrap.outcome == 'failure' || steps.rules.outcome == 'failure' || steps.games.outcome == 'failure' || steps.wallpaper.outcome == 'failure' || steps.quit.outcome == 'failure'
         run: |
-          Write-Host "단위 시험: ${{ steps.tests.outcome }} · 켜 보기: ${{ steps.smoke.outcome }} · 한 번만 열림: ${{ steps.open.outcome }} · 표지: ${{ steps.cover.outcome }} · 갤러리·음악: ${{ steps.media.outcome }} · 영상: ${{ steps.video.outcome }} · 중복 찾기: ${{ steps.dups.outcome }} · 사진 고르기: ${{ steps.picks.outcome }} · 하위 폴더 풀기: ${{ steps.unwrap.outcome }} · 자동 분류: ${{ steps.rules.outcome }} · 게임 관리: ${{ steps.games.outcome }} · 바탕화면: ${{ steps.wallpaper.outcome }}"
+          Write-Host "단위 시험: ${{ steps.tests.outcome }} · 켜 보기: ${{ steps.smoke.outcome }} · 한 번만 열림: ${{ steps.open.outcome }} · 표지: ${{ steps.cover.outcome }} · 갤러리·음악: ${{ steps.media.outcome }} · 영상: ${{ steps.video.outcome }} · 중복 찾기: ${{ steps.dups.outcome }} · 사진 고르기: ${{ steps.picks.outcome }} · 하위 폴더 풀기: ${{ steps.unwrap.outcome }} · 자동 분류: ${{ steps.rules.outcome }} · 게임 관리: ${{ steps.games.outcome }} · 바탕화면: ${{ steps.wallpaper.outcome }} · 완전히 종료: ${{ steps.quit.outcome }}"
           exit 1

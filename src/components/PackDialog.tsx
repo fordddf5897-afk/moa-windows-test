@@ -5,6 +5,7 @@
 import { useMemo, useRef, useState } from "react";
 import { errorText, type Api } from "../lib/api";
 import { setMany, useDragPick } from "../lib/dragPick";
+import { useHold } from "../lib/quitHold";
 import { agoText, dayText, MARK_LABEL, packCandidates, type PackCandidate, type PlayIndex } from "../lib/plays";
 import type { AppView, BangjuGame, BangjuGameList, PlayLog } from "../lib/types";
 import { fmtSize } from "./BangjuHistory";
@@ -118,6 +119,9 @@ export function PackDialog({ api, apps, gameOf, idx, log, list, onClose, onToast
     }
     setPhase({ kind: "done", ok, failed, left: todo.length - n });
   };
+
+  const rest = phase.kind === "run" ? phase.total - phase.at : 0;
+  useHold(phase.kind === "run" ? { what: `압축 보관 ${phase.total}개 중 ${phase.at}번째`, note: `하던 것은 방주가 끝까지 해요.${rest ? ` 남은 ${rest}개는 시작하지 않아요.` : ""}`, cmd: "games.archive" } : null);
 
   const stop = () => {
     if (phase.kind !== "run" || !phase.job) return;

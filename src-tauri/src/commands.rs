@@ -10,7 +10,7 @@ use crate::scanner::{folders, startmenu};
 use crate::state::AppState;
 use crate::store::{load_json, save_json};
 use crate::util::now_ms;
-use crate::{engine, hotkey, icons, locale, marks, media, playwatch, scan, shell, video, wallpaper, window};
+use crate::{engine, hotkey, icons, locale, marks, media, playwatch, quit, scan, shell, video, wallpaper, window};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -565,9 +565,22 @@ pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
     }
 }
 
+/// 0.26.0: the person (or a page with nothing to ask about) ends Moa for good.
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
-    app.exit(0);
+    quit::now(&app);
+}
+
+/// 0.26.0: the page got `launcher:quit` and decides from here on.
+#[tauri::command]
+pub fn quit_heard(app: AppHandle) {
+    quit::heard(&app);
+}
+
+/// 0.26.0: come to the front where it is, or open if it was hidden (the question before ending).
+#[tauri::command]
+pub fn front_window(app: AppHandle) {
+    window::front(&app);
 }
 
 // ---------- 방주 (A단계) ----------

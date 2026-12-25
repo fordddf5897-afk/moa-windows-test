@@ -1,7 +1,7 @@
 //! System tray icon (bottom-right of the taskbar). The launcher lives here
 //! while its window is hidden.
 
-use crate::{scan, window};
+use crate::{quit, scan, window};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter};
@@ -12,9 +12,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "열기", true, None::<&str>)?;
     let rescan = MenuItem::with_id(app, "rescan", "프로그램 다시 찾기", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "설정", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
+    let end = MenuItem::with_id(app, "quit", "완전히 종료", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &rescan, &settings, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &rescan, &settings, &sep, &end])?;
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .tooltip("Moa Launcher")
@@ -27,7 +27,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 window::show(app);
                 let _ = app.emit(EVENT_OPEN_SETTINGS, ());
             }
-            "quit" => app.exit(0),
+            "quit" => quit::ask(app), // 하던 일이 있으면 창을 띄워 물어본다
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {

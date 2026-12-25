@@ -221,6 +221,8 @@ pub struct Settings {
     /// names that no longer exist are skipped by the window (src/lib/tabs.ts).
     pub tab_order: Vec<String>,
     pub tabs_hidden: Vec<String>,
+    /// 0.26.0: ✕ (and Alt+F4) ends Moa for good instead of hiding it to the tray icon.
+    pub close_quits: bool,
 }
 
 impl Default for Settings {
@@ -266,6 +268,7 @@ impl Default for Settings {
             wallpaper_rest: true,
             tab_order: Vec::new(),
             tabs_hidden: Vec::new(),
+            close_quits: false,
         }
     }
 }
@@ -413,6 +416,8 @@ mod tests {
         assert_eq!(s.backdrop, "none");
         // 0.24.0: an older file has no wallpaper choices → the user's defaults (both on)
         assert!(s.wallpaper_home && s.wallpaper_rest && s.wallpaper_dir.ends_with("WallpaperChanger"));
+        // 0.26.0: ✕ keeps hiding until the person chooses otherwise
+        assert!(!s.close_quits);
     }
 
     #[test]

@@ -22,6 +22,8 @@ import { Toggle } from "./SettingsPanel";
 type Page = "screen" | "app" | "profile";
 /** 켜 있는 동안 기억하는 것 — 다른 탭에 갔다 와도 고치던 것이 그대로 */
 const kept = { page: "screen" as Page, mon: "", draft: noDraft, seed: 1, more: false };
+/** 0.26.0: 고치고 저장하지 않은 것의 수 (모아를 종료하기 전에 알려 주려고) */
+export const unsavedWall = () => edits(kept.draft);
 
 function Seg({ value, items, onChange, disabled, label }: { value: string; items: [string, string][]; onChange: (v: string) => void; disabled?: boolean; label: string }) {
   return (

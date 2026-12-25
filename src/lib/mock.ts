@@ -212,6 +212,7 @@ export function createMockApi(): Api {
     wallpaperRest: true,
     tabOrder: [],
     tabsHidden: [],
+    closeQuits: false,
   };
   const listeners = new Set<Listener>();
   const emit = () => listeners.forEach((l) => l());
@@ -393,7 +394,17 @@ export function createMockApi(): Api {
     },
     openDataDir: ok,
     appInfo: async () => ({ version: "0.1.0 (미리보기)", dataDir: "C:\\Users\\me\\AppData\\Roaming\\com.moa.launcher", hotkeyError: null }),
-    quitApp: ok,
+    // 미리보기: 콘솔에서 moaQuit() = 알림 아이콘의 [완전히 종료]
+    quitApp: async () => {
+      console.info("[mock] 종료");
+      (globalThis as Record<string, unknown>).moaEnded = true;
+    },
+    quitHeard: ok,
+    frontWindow: async () => console.info("[mock] front window"),
+    onQuit: async (cb) => {
+      (globalThis as Record<string, unknown>).moaQuit = cb;
+      return () => {};
+    },
     iconUrl: (p) => p,
     onLibraryUpdated: async (cb) => {
       listeners.add(cb);
@@ -553,7 +564,7 @@ export function createMockApi(): Api {
       dir: settings.bangjuDir,
       installed: true,
       error: bangjuError,
-      jobs: 0,
+      jobs: mockUsageJob ? 1 : 0,
     };
   }
   function pushBangju(): BangjuStatus {

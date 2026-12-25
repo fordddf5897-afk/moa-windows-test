@@ -126,6 +126,13 @@ fn keep(app: &AppHandle) {
     }
 }
 
+/// 0.26.0: 모아를 종료한다 → 하던 게임을 여기까지 적어 둔다 (평소에는 30초마다).
+pub fn save_now(app: &AppHandle) {
+    if !app.state::<AppState>().plays().is_empty() {
+        keep(app);
+    }
+}
+
 /// 다 끝날 때까지 지켜본다. 이미 도는 것이 있으면 그것이 새로 넣은 것도 본다.
 fn run(app: &AppHandle) {
     let st = app.state::<AppState>();

@@ -49,6 +49,8 @@ pub struct AppState {
     pub media: crate::media::MediaHub,
     /// 0.18.0: 영상 (video.rs).
     pub video: crate::video::VideoHub,
+    /// 0.26.0: 완전히 종료 (quit.rs).
+    pub quit: crate::quit::Quit,
 }
 
 impl AppState {

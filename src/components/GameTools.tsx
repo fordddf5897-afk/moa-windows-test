@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "./Modal";
 import { errorText, type Api } from "../lib/api";
+import { useHold } from "../lib/quitHold";
 import { gameKind, stateLabel, oftenJapanese } from "../lib/bangjuGames";
 import type { AppView, BangjuEvent, BangjuGame, BangjuGameList } from "../lib/types";
 import { fmtSize } from "./BangjuHistory";
@@ -519,6 +520,8 @@ export function GameJobDialog({
       onToast(errorText(e));
     }
   };
+
+  useHold(phase.kind === "run" && mode === "unpack_launch" ? { what: `압축 풀고 켜기: ${game.name}`, note: "방주가 끝까지 풀지만, 다 풀려도 게임이 켜지지는 않아요.", cmd: "games.unpack" } : null);
 
   const close = () => {
     if (phase.kind === "run") return;

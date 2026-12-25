@@ -82,7 +82,14 @@ export interface Api {
   windowSize(action: WindowSizeAction): Promise<WindowSize>;
   openDataDir(): Promise<void>;
   appInfo(): Promise<AppInfo>;
+  /** 0.26.0: end for good, asking nothing (App.tsx `tryQuit` asks first). */
   quitApp(): Promise<void>;
+  /** 0.26.0: got `onQuit` — from now on the page decides. Without this answer Moa ends by itself after 3 s. */
+  quitHeard(): Promise<void>;
+  /** 0.26.0: to the front (opened if it was hidden). */
+  frontWindow(): Promise<void>;
+  /** 0.26.0: 완전히 종료 was asked for outside the page (tray icon, taskbar, Alt+F4). */
+  onQuit(cb: () => void): Promise<Unlisten>;
   /** Turn a cached icon path into something an <img> can load. */
   iconUrl(path: string): string;
   onLibraryUpdated(cb: () => void): Promise<Unlisten>;
@@ -227,6 +234,9 @@ async function createTauriApi(): Promise<Api> {
     openDataDir: () => invoke("open_data_dir"),
     appInfo: () => invoke("app_info"),
     quitApp: () => invoke("quit_app"),
+    quitHeard: () => invoke("quit_heard"),
+    frontWindow: () => invoke("front_window"),
+    onQuit: (cb) => listen("launcher:quit", () => cb()),
     iconUrl: (path) => convertFileSrc(path),
     onLibraryUpdated: (cb) => listen("library-updated", () => cb()),
     onShown: (cb) => listen("launcher:shown", () => cb()),

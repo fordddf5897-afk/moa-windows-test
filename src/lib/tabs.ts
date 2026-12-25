@@ -1,9 +1,9 @@
 // 0.25.0 탭의 순서와 숨기기 (화면 없이, `npm test`). 저장하는 것은 설정의 tabOrder · tabsHidden 둘뿐이고,
 // 모르는 이름(지운 카테고리)이나 아직 적히지 않은 새 탭이 있어도 어긋나지 않게 볼 때마다 여기서 맞춘다.
 
-/** 처음 순서. 카테고리("cat:이름")는 이 뒤에 만든 순서대로 */
+/** 처음 순서. 카테고리("cat:이름")는 이 뒤에 만든 순서대로. "all" 은 0.26.0부터 게임을 뺀 '앱' 탭 (저장된 순서가 이어지게 이름은 그대로) */
 export const BASE_TABS = ["home", "all", "games", "gallery", "video", "music", "wallpaper", "bangju"];
-export const TAB_NAMES: Record<string, string> = { home: "홈", all: "전체", games: "게임", gallery: "갤러리", video: "영상", music: "음악", wallpaper: "바탕화면", bangju: "방주" };
+export const TAB_NAMES: Record<string, string> = { home: "홈", all: "앱", games: "게임", gallery: "갤러리", video: "영상", music: "음악", wallpaper: "바탕화면", bangju: "방주" };
 export const tabName = (t: string) => TAB_NAMES[t] ?? t.slice(4);
 
 /** 정해 둔 순서대로. 순서에 없는 탭은 원래 바로 앞에 있던 탭 뒤에 (새 버전에서 생긴 탭, 새 카테고리) */

@@ -84,6 +84,15 @@ pub fn bring_back(app: &AppHandle) {
     }
 }
 
+/// 0.26.0: to the front, opened if it was hidden.
+pub fn front(app: &AppHandle) {
+    if main_window(app).is_some_and(|w| w.is_visible().unwrap_or(false)) {
+        bring_back(app);
+    } else {
+        show(app);
+    }
+}
+
 /// 0.18.0 영상: the whole screen, without the taskbar. Not remembered between runs.
 pub fn set_fullscreen(app: &AppHandle, on: bool) -> bool {
     let Some(w) = main_window(app) else { return false };
