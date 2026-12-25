@@ -1,7 +1,8 @@
 // 완전히 종료하기 전에 물어볼 것 (lib/quit.ts)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { doings, isQuitKey, jobLine, type QuitState } from "../../src/lib/quit";
+import { comboOf, openKeyProblem, quitKeyProblem, sameKey } from "../../src/lib/hotkey";
+import { doings, jobLine, quitKeyOf, type QuitState } from "../../src/lib/quit";
 
 const none: QuitState = { jobs: [], held: [], playing: [], song: "", edits: 0 };
 
@@ -33,8 +34,27 @@ test("잃는 것부터: 저장 안 한 설정 → 방주 → 게임 → 음악",
   assert.deepEqual(list.map((d) => d.what), ["저장하지 않은 바탕화면 설정 2개", "방주: 파일 변환", "게임: 가, 나", "음악: 노래"]);
 });
 
-test("Ctrl+Q 만 (한글 상태에서도)", () => {
-  const k = (o: object) => isQuitKey({ ctrlKey: true, altKey: false, metaKey: false, shiftKey: false, code: "KeyQ", key: "q", ...o });
-  assert.ok(k({}) && k({ key: "ㅂ" }) && k({ code: "" }));
-  assert.ok(!k({ shiftKey: true }) && !k({ altKey: true }) && !k({ ctrlKey: false }) && !k({ code: "KeyW", key: "w" }));
+test("여는 단축키와 종료 단축키가 같으면 종료 단축키라고 안내하지 않는다", () => {
+  const of = (hotkey: string, quitHotkey = "Ctrl+Shift+Q") => quitKeyOf({ hotkey, quitHotkey });
+  assert.deepEqual([of("Alt+Space"), of("Ctrl+Q"), of("ctrl + shift+q"), of("Ctrl+Q", "Ctrl+Q")], ["Ctrl+Shift+Q", "Ctrl+Shift+Q", "", ""]);
+});
+
+const press = (o: object) => comboOf({ ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, code: "", key: "", ...o });
+test("누른 키를 단축키 글로 (한글 상태에서도, 자리 없이 글자만 와도)", () => {
+  const cs = { ctrlKey: true, shiftKey: true };
+  assert.equal(press({ ...cs, code: "KeyQ", key: "ㅃ" }), "Ctrl+Shift+Q");
+  assert.equal(press({ ...cs, key: "q" }), "Ctrl+Shift+Q");
+  assert.equal(press({ ctrlKey: true, altKey: true, code: "Digit0", key: "0" }), "Ctrl+Alt+0");
+  assert.equal(press({ ...cs, code: "ShiftLeft", key: "Shift" }), null, "아직 누르는 중");
+  assert.ok(sameKey("Shift+Ctrl+Q", "ctrl+shift+q") && !sameKey("Ctrl+Q", "Ctrl+Shift+Q") && !sameKey("", ""));
+});
+
+test("종료 단축키로 쓸 수 없는 것", () => {
+  const why = (k: string) => quitKeyProblem(k, "Ctrl+Q");
+  for (const k of ["Ctrl+Shift+Q", "Ctrl+Alt+X", "Alt+Q", "Ctrl+F12", "Ctrl+Shift+F"]) assert.equal(why(k), "", k);
+  for (const k of ["F12", "Shift+Q", "Super+Q", "Ctrl+Super+Q"]) assert.match(why(k), /함께/, k);
+  for (const k of ["Ctrl+C", "Ctrl+1", "Ctrl+Tab", "Ctrl+Shift+Tab", "Alt+F4", "Ctrl+F"]) assert.match(why(k), /이미 쓰는/, k);
+  assert.match(why("Ctrl+Q"), /열기 단축키와 같아요/);
+  assert.match(openKeyProblem("Ctrl+Shift+Q", "Ctrl+Shift+Q"), /종료 단축키와 같아요/);
+  assert.equal(openKeyProblem("Alt+Space", "Ctrl+Shift+Q"), "");
 });

@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("바탕화면 자동 변경기")]
 [assembly: AssemblyDescription("모니터마다 바탕화면 사진을 자동으로 바꿔 주는 프로그램")]
 [assembly: AssemblyProduct("WallpaperChanger")]
-[assembly: AssemblyVersion("6.11.0.0")]
-[assembly: AssemblyFileVersion("6.11.0.0")]
+[assembly: AssemblyVersion("6.12.0.0")]
+[assembly: AssemblyFileVersion("6.12.0.0")]
 
 namespace WallpaperChanger
 {

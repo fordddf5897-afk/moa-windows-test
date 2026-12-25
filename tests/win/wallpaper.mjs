@@ -170,6 +170,20 @@ try {
   const sent = wall.state.saves[0] ?? {};
   check(JSON.stringify(sent.settings) === JSON.stringify({ interval: 900, monitors: [{ fit: "Fit", id: "MON-1" }] }) && sent.confirmed === true && wall.state.set.align === false, "고친 것만 보내고 다른 곳에서 고친 것은 그대로", JSON.stringify(sent));
   check(await until(`return !$(".ws-save")`, 4000), "저장한 뒤");
+  // 0.27.0 전환 효과
+  await click(".ws-pages button", "전환 효과");
+  await until(`return !!$("select[aria-label='전환 효과']")`);
+  check((await js(`return $("select[aria-label='전환 효과']").value + $("select[aria-label='방향']").value`)) === "SlideLeft" && !wall.state.shows, "전환 효과 화면이 지금 값으로 열림");
+  await type("select[aria-label='전환 효과']", "Heart");
+  check(await until(`return !!$(".ws-fx.on") && $(".ws-fx").width > 100`, 5000), "효과를 고르면 미리보기가 움직임");
+  await shot("z4-effects");
+  check((await until(`return !$(".ws-fx.on")`, 5000)) && wall.state.shows.length === 1 && wall.state.shows[0].monitor.fxDir === "Auto", "없는 방향은 자동으로", JSON.stringify(wall.state.shows?.map((x) => x.monitor.fxDir)));
+  await type("select[aria-label='여러 모니터']", "Left");
+  await type("input[aria-label='전환 길이 (초)']", "1.5");
+  await click(".ws-save .primary");
+  await wait(() => wall.state.saves.length === 2, 4000);
+  check(JSON.stringify(wall.state.saves[1]?.settings) === JSON.stringify({ flow: "Left", monitors: [{ fx: "Heart", fxDir: "Auto", fxMs: 1500, id: "MON-1" }] }), "전환 효과도 고친 것만 저장", JSON.stringify(wall.state.saves[1]?.settings));
+  await until(`return !$(".ws-save")`, 4000);
   await click(".ws-pages button", "프로필");
   await click(".ws-title button", "새 프로필");
   await until(`return !!$(".modal input")`);

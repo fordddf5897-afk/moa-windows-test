@@ -7,7 +7,8 @@ import { aliasOf, gameKind, genresOf, groupGames, indexGames, infoKind, infoStat
 import { DELETE_KEY, textFirst } from "./lib/deleteKey";
 import { dropTarget } from "./lib/dropTarget";
 import { player } from "./lib/player";
-import { isQuitKey, type Doing } from "./lib/quit";
+import { comboOf, sameKey } from "./lib/hotkey";
+import { quitKeyOf, type Doing } from "./lib/quit";
 import { whatIsOn } from "./lib/quitHold";
 import { useSideButtons } from "./lib/stops";
 import { BASE_TABS, canHide, orderTabs, renamedTab, shownTabs, tabKey, tabName } from "./lib/tabs";
@@ -81,8 +82,6 @@ interface MenuState {
   app?: AppView;
   /** 0.25.0: 탭 줄의 메뉴 ("" = 빈 곳) */
   tab?: Tab;
-  /** 0.26.0: ✕ 버튼의 메뉴 */
-  close?: boolean;
 }
 
 /** 위에 메뉴·창·설정·크게 보기·영상이 떠 있거나 드래그로 고르는 중이면 탭을 옮기지 않는다 */
@@ -884,13 +883,6 @@ export default function App() {
     return items;
   };
 
-  /** 0.26.0: ✕ 버튼의 오른쪽 클릭 */
-  const closeMenu = (): MenuItem[] => [
-    { label: "숨기기", hint: "Esc", onClick: () => void api?.hideWindow() },
-    { label: "완전히 종료", hint: "Ctrl+Q", onClick: () => void tryQuit.current() },
-    { label: "✕를 누르면 완전히 종료", checked: !!settings?.closeQuits, separatorBefore: true, onClick: () => void savePatch({ closeQuits: !settings?.closeQuits }) },
-  ];
-
   // ---------- 완전히 종료 (0.26.0) ----------
   const quitNow = async () => {
     await videoPlayer.settle().catch(() => {}); // 보던 영상의 자리
@@ -917,7 +909,8 @@ export default function App() {
   useEffect(() => {
     // 어느 화면에서든 (글자 칸·영상·창이 떠 있어도). 물어보는 중에 한 번 더 누르면 종료
     const onKey = (e: KeyboardEvent) => {
-      if (!isQuitKey(e) || document.querySelector(".hotkey-input.recording")) return;
+      const key = quitKeyRef.current;
+      if (!key || !sameKey(comboOf(e) ?? "", key) || document.querySelector(".hotkey-input.recording")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat) return;
@@ -929,6 +922,9 @@ export default function App() {
   }, []);
   const quitNowRef = useRef(quitNow);
   quitNowRef.current = quitNow;
+  const quitKey = settings ? quitKeyOf(settings) : "";
+  const quitKeyRef = useRef(quitKey);
+  quitKeyRef.current = quitKey;
 
   // ---------- keyboard ----------
   const moveSelection = useCallback(
@@ -1448,9 +1444,8 @@ export default function App() {
         </button>
         <button
           className="icon-btn"
-          title={settings.closeQuits ? "완전히 종료 (Ctrl+Q)\n숨기기만 하려면 Esc" : "알림 아이콘으로 숨기기 (Esc)\n완전히 종료는 Ctrl+Q나 오른쪽 클릭"}
-          onClick={() => (settings.closeQuits ? void tryQuit.current() : void api.hideWindow())}
-          onContextMenu={(e) => setMenu({ close: true, x: e.clientX, y: e.clientY })}
+          title={"알림 아이콘으로 숨기기 (Esc)" + (quitKey && `\n완전히 종료는 ${quitKey}`)}
+          onClick={() => void api.hideWindow()}
         >
           <CloseIcon />
         </button>
@@ -1532,7 +1527,13 @@ export default function App() {
             </>
           ) : (
             <>
-              <kbd>{settings.hotkey}</kbd> 열기·닫기 <kbd>Ctrl+1~9</kbd> 탭 이동 <kbd>Esc</kbd> 숨기기 <kbd>Ctrl+Q</kbd> 종료
+              <kbd>{settings.hotkey}</kbd> 열기·숨기기 <kbd>Ctrl+1~9</kbd> 탭 이동 <kbd>Esc</kbd> 숨기기
+              {quitKey && (
+                <>
+                  {" "}
+                  <kbd>{quitKey}</kbd> 종료
+                </>
+              )}
             </>
           )}
         </span>
@@ -1550,8 +1551,8 @@ export default function App() {
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          title={menu.close ? "모아 닫기" : (menu.app?.name ?? (menu.tab ? tabName(menu.tab) : "탭"))}
-          items={menu.close ? closeMenu() : menu.app ? appMenu(menu.app) : tabMenu(menu.tab ?? "")}
+          title={menu.app?.name ?? (menu.tab ? tabName(menu.tab) : "탭")}
+          items={menu.app ? appMenu(menu.app) : tabMenu(menu.tab ?? "")}
           onClose={() => setMenu(null)}
         />
       )}
@@ -1727,6 +1728,7 @@ export default function App() {
       {quitting && (
         <QuitDialog
           list={quitting}
+          quitKey={quitKey}
           onStay={() => setQuitting(null)}
           onHide={() => {
             setQuitting(null);

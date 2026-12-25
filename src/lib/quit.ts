@@ -2,6 +2,8 @@
 // 방주에 맡긴 긴 일은 모아가 꺼져도 방주가 끝까지 한다 (Bangju engine/counter.py: 일이 있으면 스스로 꺼지지 않는다).
 // 다만 찾은 목록은 방주의 메모리에만 있어서, 방주도 따라 꺼지면 다시 찾아야 한다.
 
+import { sameKey } from "./hotkey";
+
 export interface Doing {
   what: string;
   /** 종료하면 어떻게 되는지 */
@@ -54,6 +56,5 @@ export function doings(s: QuitState): Doing[] {
   return out;
 }
 
-/** 완전히 종료하는 단축키 (Ctrl+Q). 한글 상태에서도 되게 자리(code)로 본다 */
-export const isQuitKey = (e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "metaKey" | "shiftKey" | "code" | "key">) =>
-  e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code ? e.code === "KeyQ" : e.key.toLowerCase() === "q");
+/** 화면에 적을 종료 단축키. 여는 단축키와 같으면 그쪽이 먼저 받아서 듣지 않는다 → "" (0.27.0) */
+export const quitKeyOf = (s: { hotkey: string; quitHotkey: string }) => (sameKey(s.hotkey, s.quitHotkey) ? "" : s.quitHotkey);

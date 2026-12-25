@@ -679,14 +679,8 @@ namespace WallpaperChanger
             StopEffect();
             try
             {
-                string fx, dir;
-                TransitionFx.Resolve(effect, direction, portrait, out fx, out dir);
-                int w = Math.Min(from.Width, to.Width), h = Math.Min(from.Height, to.Height);
-                fxComp = new Compositor(Pixels(from, w, h), Pixels(to, w, h), w, h, fx, dir, TransitionFx.NextSeed());
-                fxFrame = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-                fxLabel = (fromList || effect == "Random" ? "목록 → " : "") + TransitionFx.Name(fx) +
-                          (TransitionFx.UsesDirection(fx) ? " " + TransitionFx.Arrow(dir) : "") +
-                          (fxComp.Note.Length > 0 ? " (" + fxComp.Note + ")" : "");
+                fxComp = MakeEffect(from, to, effect, direction, portrait, fromList, out fxLabel);
+                fxFrame = new Bitmap(fxComp.W, fxComp.H, PixelFormat.Format32bppArgb);
             }
             finally { from.Dispose(); to.Dispose(); }
             fxMs = Math.Max(200, ms);
@@ -701,6 +695,19 @@ namespace WallpaperChanger
             };
             fxTimer.Start();
             Invalidate();
+        }
+
+        // 두 그림 사이의 장면을 만들 것과 이름 (6.12.0: 모아 안의 미리보기도 같이 씀 — SettingsShot.cs)
+        internal static Compositor MakeEffect(Bitmap from, Bitmap to, string effect, string direction, bool portrait, bool fromList, out string label)
+        {
+            string fx, dir;
+            TransitionFx.Resolve(effect, direction, portrait, out fx, out dir);
+            int w = Math.Min(from.Width, to.Width), h = Math.Min(from.Height, to.Height);
+            Compositor c = new Compositor(Pixels(from, w, h), Pixels(to, w, h), w, h, fx, dir, TransitionFx.NextSeed());
+            label = (fromList || effect == "Random" ? "목록 → " : "") + TransitionFx.Name(fx) +
+                    (TransitionFx.UsesDirection(fx) ? " " + TransitionFx.Arrow(dir) : "") +
+                    (c.Note.Length > 0 ? " (" + c.Note + ")" : "");
+            return c;
         }
 
         public void StopEffect()

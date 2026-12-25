@@ -1,51 +1,31 @@
 // 0.25.0 '바탕화면' 탭 안의 설정 (바탕화면 변경기 6.11.0+). 원래 설정 창의 '화면 설정'·'일반'·'프로필' 탭에 있는 것.
-// 전환 효과·꾸미기·영상 구간은 아직 원래 창에서 → 위쪽 [원래 설정 창].
+// 0.27.0 '전환 효과'도 (WallpaperFx.tsx, 6.12.0+ — settings.get 에 effects 가 있을 때만). 꾸미기·영상 구간은 원래 창에서 → 위쪽 [원래 설정 창].
 // 고친 것만 모아 두었다가 [저장]에서 보낸다 (lib/wallSettings.ts). 저장은 바탕화면 변경기가 원래 창과 같은 코드로 한다.
 // 프로필과 예약은 하나씩 하는 일이라 누르는 대로 바로 저장된다.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText, type Api } from "../lib/api";
 import { setMany, useDragPick } from "../lib/dragPick";
 import { takeDrops } from "../lib/dropTarget";
 import { useListKeys } from "../lib/listKeys";
 import { useSideButtons } from "../lib/stops";
-import type { WallProfile, WallRule, WallSetMonitor, WallSetOrder, WallSetState, WallShot } from "../lib/types";
-import { clock, fitBox, photoName } from "../lib/wallpaper";
+import type { WallProfile, WallRule, WallSetMonitor, WallSetOrder, WallSetState } from "../lib/types";
+import { clock } from "../lib/wallpaper";
 import { badSec, COUNTS, DAYS, daysText, edits, FOCUS, FOCUS_NAMES, focusOf, layouts, merged, minuteOf, minuteText, noDraft, ORDER, ORIENTATION, payload, problem, rebase, ruleText, setApp, setMon, setSame, splitSec, UNITS, type Draft } from "../lib/wallSettings";
 import { ConfirmDialog, type ConfirmState } from "./ConfirmDialog";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
-import { EditIcon, FolderIcon, PlusIcon, RefreshIcon, TrashIcon } from "./Icons";
+import { EditIcon, FolderIcon, PlusIcon, TrashIcon } from "./Icons";
 import { Modal } from "./Modal";
 import { PromptDialog } from "./PromptDialog";
 import { Toggle } from "./SettingsPanel";
+import { FxPage } from "./WallpaperFx";
+import { Line, Preview, Seg, Select } from "./WallpaperParts";
 
-type Page = "screen" | "app" | "profile";
+type Page = "screen" | "fx" | "app" | "profile";
 /** 켜 있는 동안 기억하는 것 — 다른 탭에 갔다 와도 고치던 것이 그대로 */
 const kept = { page: "screen" as Page, mon: "", draft: noDraft, seed: 1, more: false };
 /** 0.26.0: 고치고 저장하지 않은 것의 수 (모아를 종료하기 전에 알려 주려고) */
 export const unsavedWall = () => edits(kept.draft);
-
-function Seg({ value, items, onChange, disabled, label }: { value: string; items: [string, string][]; onChange: (v: string) => void; disabled?: boolean; label: string }) {
-  return (
-    <div className={"seg" + (disabled ? " off" : "")} role="radiogroup" aria-label={label}>
-      {items.map(([v, text]) => (
-        <button key={v} role="radio" aria-checked={v === value} className={v === value ? "on" : ""} disabled={disabled} onClick={() => onChange(v)}>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const Select = ({ value, items, onChange, disabled, label }: { value: string; items: [string, string][]; onChange: (v: string) => void; disabled?: boolean; label: string }) => (
-  <select className="text-input compact ws-select" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-    {items.map(([v, text]) => (
-      <option key={v} value={v}>
-        {text}
-      </option>
-    ))}
-  </select>
-);
 
 /** 숫자 + 초·분·시간. 적는 동안의 글은 그대로 두고, 값은 그때그때 넘긴다 (틀린 값이면 저장을 막는다) */
 function Interval({ value, onChange, disabled, label }: { value: number; onChange: (sec: number) => void; disabled?: boolean; label: string }) {
@@ -74,18 +54,6 @@ function Interval({ value, onChange, disabled, label }: { value: number; onChang
   );
 }
 
-function Line({ title, desc, off, children }: { title: string; desc?: ReactNode; off?: boolean; children: ReactNode }) {
-  return (
-    <div className={"ws-line" + (off ? " off" : "")}>
-      <div className="ws-name">{title}</div>
-      <div className="ws-field">
-        <div className="ws-control">{children}</div>
-        {desc && <div className="set-desc">{desc}</div>}
-      </div>
-    </div>
-  );
-}
-
 function Check({ title, desc, checked, disabled, onChange, sub }: { title: string; desc?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; sub?: boolean }) {
   return (
     <div className={"set-row" + (sub ? " ws-sub" : "") + (disabled ? " ws-off" : "")}>
@@ -96,43 +64,6 @@ function Check({ title, desc, checked, disabled, onChange, sub }: { title: strin
       <div className="set-control">
         <Toggle label={title} checked={checked} disabled={disabled} onChange={onChange} />
       </div>
-    </div>
-  );
-}
-
-/** 이 설정이면 어떻게 보이는지. 그림은 바탕화면 변경기가 만들어 준다 */
-function Preview({ api, m, seed, onOther }: { api: Api; m: WallSetMonitor; seed: number; onOther: () => void }) {
-  const [shot, setShot] = useState<WallShot | null>(null);
-  const [busy, setBusy] = useState(false);
-  const asked = useRef(0);
-  const { index: _i, name: _n, x: _x, y: _y, sound: _s, ownInterval: _o, ...look } = m;
-  const want = JSON.stringify({ monitor: look, seed, size: 600 });
-  useEffect(() => {
-    const mine = ++asked.current;
-    const t = window.setTimeout(async () => {
-      setBusy(true);
-      try {
-        const s = await api.wallpaperOrder<WallShot>("settings.preview", JSON.parse(want));
-        if (mine === asked.current) setShot(s);
-      } catch (e) {
-        if (mine === asked.current) setShot({ photo: "", tiles: 1, message: errorText(e) });
-      }
-      if (mine === asked.current) setBusy(false);
-    }, 250);
-    return () => window.clearTimeout(t);
-  }, [api, want]);
-  const box = fitBox(m, 300, 300);
-  return (
-    <div className="ws-preview">
-      <div className={"ws-shot" + (busy ? " busy" : "")} style={box}>
-        {shot?.image ? <img src={"data:image/jpeg;base64," + shot.image} alt="이 설정으로 보이는 모습" draggable={false} /> : <span className="muted">{shot?.message ?? "미리보기를 만드는 중…"}</span>}
-      </div>
-      <div className="ws-shot-text muted" title={shot?.photo}>
-        {shot?.image ? (shot.tiles > 1 ? `사진 ${shot.tiles}장이 이렇게 보여요` : photoName(shot.photo)) : " "}
-      </div>
-      <button className="btn small" disabled={!shot?.image} onClick={onOther}>
-        <RefreshIcon width={14} height={14} /> 다른 사진으로 보기
-      </button>
     </div>
   );
 }
@@ -203,6 +134,8 @@ export function WallpaperSettings({ api, onBack, onOpenWindow, onApplyProfile, o
   const [seed, setSeed] = useState(kept.seed);
   const [more, setMore] = useState(kept.more);
   const [busy, setBusy] = useState(false);
+  /** 효과 선택 창이 열려 있는지 (마우스 뒤로가기가 그 창 뒤에서 움직이지 않게) */
+  const [fxLayer, setFxLayer] = useState(false);
   const [probe, setProbe] = useState<{ ok: boolean; message: string } | "busy" | null>(null);
   const [ask, setAsk] = useState<ConfirmState | null>(null);
   const [prompt, setPrompt] = useState<{ title: string; label?: string; initial?: string; confirmText?: string; go: (v: string) => void } | null>(null);
@@ -256,7 +189,7 @@ export function WallpaperSettings({ api, onBack, onOpenWindow, onApplyProfile, o
   useEffect(() => takeDrops({ title: "여기에 놓으면 이 폴더의 사진을 써요", hint: "저장을 눌러야 바뀌어요", onDrop: (paths) => paths[0] && drop.current(paths[0]) }), []);
   useEffect(() => setProbe(null), [m?.id, m?.url, m?.source]);
 
-  const layer = !!(ask || prompt || menu || edit);
+  const layer = !!(ask || prompt || menu || edit || fxLayer);
   useSideButtons((d) => (d === -1 && !layer ? onBack() : false));
 
   /** 주문 하나 → 새 상태. 안 되면 이유를 알리고 다시 읽는다 (그사이 바뀌었을 수 있다) */
@@ -390,7 +323,7 @@ export function WallpaperSettings({ api, onBack, onOpenWindow, onApplyProfile, o
         ← 바탕화면
       </button>
       <b>바탕화면 설정</b>
-      <span className="muted ws-head-note">전환 효과·꾸미기·영상 구간은 원래 창에서</span>
+      <span className="muted ws-head-note">{st && !st.effects ? "전환 효과·꾸미기·영상 구간은 원래 창에서" : "꾸미기·영상 구간은 원래 창에서"}</span>
       <button className="btn small" onClick={onOpenWindow}>
         원래 설정 창
       </button>
@@ -428,8 +361,9 @@ export function WallpaperSettings({ api, onBack, onOpenWindow, onApplyProfile, o
   const noGap = m.fit === "Crop" && !tiles; // 남는 자리가 없다
   const shared = s.sameForAll && s.monitors.length > 1;
   const now = new Date();
+  const shown: Page = page === "fx" && !st.effects ? "screen" : page;
 
-  const screen = (
+  const monitors = (
     <>
       {s.monitors.length > 1 && (
         <div className="ws-mons">
@@ -446,8 +380,12 @@ export function WallpaperSettings({ api, onBack, onOpenWindow, onApplyProfile, o
           </label>
         </div>
       )}
-      {shared && <p className="muted ws-note">지금은 모든 모니터가 같은 설정을 써요. 저장하면 전환 효과와 꾸미기도 {s.monitors.find((x) => x.id === draft.base)?.index ?? m.index}번 모니터의 것으로 맞춰져요.</p>}
-
+      {shared && <p className="muted ws-note">지금은 모든 모니터가 같은 설정을 써요. 저장하면 {st.effects ? "꾸미기도" : "전환 효과와 꾸미기도"} {s.monitors.find((x) => x.id === draft.base)?.index ?? m.index}번 모니터의 것으로 맞춰져요.</p>}
+    </>
+  );
+  const screen = (
+    <>
+      {monitors}
       <div className="ws-cols">
         <Preview api={api} m={{ ...m, ...seen.current }} seed={seed} onOther={() => setSeed((v) => v + 1)} />
         <div className="ws-form">
@@ -584,6 +522,27 @@ export function WallpaperSettings({ api, onBack, onOpenWindow, onApplyProfile, o
           )}
         </div>
       </div>
+    </>
+  );
+
+  const fx = st.effects && (
+    <>
+      {monitors}
+      <FxPage
+        api={api}
+        effects={st.effects}
+        m={{ ...m, ...seen.current }}
+        flow={s.flow ?? "Off"}
+        many={s.monitors.length > 1}
+        seed={seed}
+        busy={busy}
+        onSeed={setSeed}
+        onPut={put}
+        onFlow={(flow) => putApp({ flow })}
+        onAddPictures={(files) => order("picture.add", { files }, "흑백 그림을 넣었어요. 방향 목록에서 선택할 수 있어요")}
+        onOpenPictures={() => open("pictures")}
+        onLayer={setFxLayer}
+      />
     </>
   );
 
@@ -738,16 +697,17 @@ export function WallpaperSettings({ api, onBack, onOpenWindow, onApplyProfile, o
         {(
           [
             ["screen", "화면"],
+            ...(st.effects ? [["fx", "전환 효과"] as [Page, string]] : []),
             ["app", "일반"],
             ["profile", "프로필과 예약"],
           ] as [Page, string][]
         ).map(([p, text]) => (
-          <button key={p} role="tab" aria-selected={p === page} className={p === page ? "on" : ""} onClick={() => setPage(p)}>
+          <button key={p} role="tab" aria-selected={p === shown} className={p === shown ? "on" : ""} onClick={() => setPage(p)}>
             {text}
           </button>
         ))}
       </div>
-      {page === "screen" ? screen : page === "app" ? app : profile}
+      {shown === "app" ? app : shown === "profile" ? profile : shown === "fx" ? fx : screen}
 
       {n > 0 && (
         <div className="ws-save" role="status">

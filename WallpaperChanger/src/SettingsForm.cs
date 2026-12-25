@@ -96,9 +96,9 @@ namespace WallpaperChanger
 
         Label flowLabel, flowHint;
 
-        static readonly string[] FlowValues = { "Off", "Right", "Left" };
+        internal static readonly string[] FlowValues = { "Off", "Right", "Left" };
 
-        static readonly string[] FlowLabels = { "모니터마다 따로", "이어서 흐르기 → (왼쪽부터)", "이어서 흐르기 ← (오른쪽부터)" };
+        internal static readonly string[] FlowLabels = { "모니터마다 따로", "이어서 흐르기 → (왼쪽부터)", "이어서 흐르기 ← (오른쪽부터)" };
 
         NumericUpDown effectSec;
 
@@ -116,9 +116,9 @@ namespace WallpaperChanger
 
         Label overlaySummary;
 
-        static readonly string[] TileFxValues = { "Whole", "Together", "Cascade", "Random" };
+        internal static readonly string[] TileFxValues = { "Whole", "Together", "Cascade", "Random" };
 
-        static readonly string[] TileFxLabels = { "화면 전체 하나", "칸마다 동시에", "칸마다 차례로", "무작위 (셋 중)" };
+        internal static readonly string[] TileFxLabels = { "화면 전체 하나", "칸마다 동시에", "칸마다 차례로", "무작위 (셋 중)" };
 
         Label effectSecLabel, effectSecUnit;
 

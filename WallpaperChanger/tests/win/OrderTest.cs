@@ -66,7 +66,7 @@ static class OrderTest
     static bool Until(Func<bool> ok, int ms) { DateTime end = DateTime.Now.AddMilliseconds(ms); while (!ok()) { if (DateTime.Now > end) return false; Pump(5); } return true; }
     static bool Win { get { return Environment.OSVersion.Platform == PlatformID.Win32NT; } }
 
-    static readonly string[] Changing = new string[] { "hidden.clear", "plan.save", "profile.delete", "profile.rename", "profile.save", "settings.save" };   // 6.11.0: 확인이 있어야 하는 것 (SetOrderTest)
+    static readonly string[] Changing = new string[] { "hidden.clear", "picture.add", "plan.save", "profile.delete", "profile.rename", "profile.save", "settings.save" };   // 6.11.0: 확인이 있어야 하는 것 (SetOrderTest)
     static TrayApp tray; static int port; static System.Windows.Forms.Timer timer;
     static readonly string[] ids = new string[] { "MON-A", "MON-B", "MON-C" };
     static FakeMoa Join() { return new FakeMoa(FakeMoa.Connect(port)); }
@@ -249,7 +249,7 @@ static class OrderTest
         Check("hello 답 (" + MiniJson.S(h, "name", "") + " " + MiniJson.S(h, "version", "") + ")", MiniJson.S(h, "app", "") == "WallpaperChanger" && MiniJson.S(h, "name", "") == "바탕화면 변경기" && MiniJson.S(h, "version", "") == ver && MiniJson.S(h, "protocol", "") == "1" && !MiniJson.B(h, "window", true) && MiniJson.S(h, "pid", "") == Process.GetCurrentProcess().Id.ToString());
         List<string> cmds = new List<string>(); bool shape = true;
         foreach (object o in MiniJson.L(h, "menu")) { Dictionary<string, object> d = (Dictionary<string, object>)o; cmds.Add(MiniJson.S(d, "cmd", "")); shape &= MiniJson.S(d, "title", "").Length > 0 && !MiniJson.B(d, "long", true) && MiniJson.S(d, "changes", "") == (Array.IndexOf(Changing, MiniJson.S(d, "cmd", "")) >= 0 ? "system" : "none"); }
-        Check("메뉴판: " + string.Join(" ", cmds.ToArray()), shape && string.Join(" ", cmds.ToArray()) == "file.open hidden.clear photo.favorite photo.hide ping plan.save profile.apply profile.delete profile.list profile.rename profile.save settings.get settings.preview settings.probe settings.save wallpaper.dnd wallpaper.next wallpaper.pause wallpaper.prev wallpaper.resume wallpaper.status window.player window.settings");
+        Check("메뉴판: " + string.Join(" ", cmds.ToArray()), shape && string.Join(" ", cmds.ToArray()) == "effect.preview file.open hidden.clear photo.favorite photo.hide picture.add ping plan.save profile.apply profile.delete profile.list profile.rename profile.save settings.get settings.preview settings.probe settings.save wallpaper.dnd wallpaper.next wallpaper.pause wallpaper.prev wallpaper.resume wallpaper.status window.player window.settings");
         Func<string, string> raw = delegate (string s) { m.Forget(); m.Raw(s + "\n"); return m.Wait(Reply, 5000, Pump) ?? "(답 없음)"; };
         Check("id 를 그대로 (큰 수·글자·없음)", raw("{\"id\": 9007199254740991, \"cmd\": \"ping\"}").StartsWith("{\"id\": 9007199254740991, \"ok\": true, \"result\": ") && raw("{\"id\": \"가\\\"1\", \"cmd\": \"ping\"}").StartsWith("{\"id\": \"가\\\"1\", \"ok\": true") && raw("{\"cmd\": \"ping\"}").StartsWith("{\"id\": null, \"ok\": true"));
         Check("없는 주문", raw("{\"id\": 5, \"cmd\": \"exit\"}").StartsWith("{\"id\": 5, \"ok\": false, \"error\": {\"code\": \"unknown_cmd\""));

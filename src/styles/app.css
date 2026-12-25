@@ -7323,6 +7323,19 @@ button.dp-level:hover {
 .ws-shot .muted {
   padding: 12px;
 }
+.ws-shot {
+  position: relative;
+}
+.ws-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+.ws-fx.on {
+  visibility: visible;
+}
 .ws-shot-text {
   max-width: 100%;
   overflow: hidden;
@@ -7485,6 +7498,62 @@ button.dp-level:hover {
 }
 .ws-save > span {
   flex: 1;
+}
+/* 0.27.0 전환 효과 */
+.ws-range {
+  width: 150px;
+  accent-color: var(--accent);
+}
+.modal.ws-list {
+  width: min(560px, 94vw);
+}
+.ws-list h3 .muted {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 400;
+}
+.ws-list-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.ws-list > .seg {
+  align-self: flex-start;
+}
+.ws-list h4 {
+  margin: 0 0 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ws-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws-chips label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.ws-chips label:hover {
+  background: var(--surface-hover);
+}
+.ws-chips label.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ws-chips input {
+  accent-color: var(--accent);
 }
 .ws-days {
   display: flex;

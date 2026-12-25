@@ -23,6 +23,9 @@ const wait = async (f, ms) => {
 const secs = (t) => `${((Date.now() - t) / 1000).toFixed(1)}초`;
 const win = (what) => execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tests/win/window.ps1", what], { encoding: "utf8", windowsHide: true }).trim();
 
+/** 창 밖에서 종료: 알림 아이콘의 메뉴와 같은 길 (quit::ask) */
+const outside = () => execFileSync(exe, ["--quit"], { stdio: "ignore", windowsHide: true });
+
 const data = dirname(settingsFile);
 const game = join(root, "게임", "종료 시험 게임", "quitgame.exe");
 mkdirSync(dirname(game), { recursive: true });
@@ -46,12 +49,12 @@ writeFileSync(join(big, "www", "data", "System.json"), JSON.stringify({ gameTitl
 const FILES = 24;
 if (!wine) for (let i = 0; i < FILES; i++) writeFileSync(join(big, "www", `자료 ${i}.bin`), randomFillSync(Buffer.alloc(24 << 20)));
 
-const settings = { theme: "light", galleryFolders: [], videoFolders: [], watchFolders: [], wallpaperHome: false, wallpaperRest: false, playLog: true, hideAfterLaunch: false, hideOnBlur: false, tabOrder: [], tabsHidden: [], bangjuDir: resolve("Bangju"), closeQuits: false };
+const settings = { theme: "light", galleryFolders: [], videoFolders: [], watchFolders: [], wallpaperHome: false, wallpaperRest: false, playLog: true, hideAfterLaunch: false, hideOnBlur: false, tabOrder: [], tabsHidden: [], bangjuDir: resolve("Bangju") };
 const open = async (more) => {
   const m = await start({ exe, out, title: "18. 완전히 종료 (진짜 exe + 진짜 방주)", report: "9i-quit.md", temp: root, settings: { ...settings, ...more } });
   const press = async () => {
-    if (!wine) return m.hand("press 17 81"); // Ctrl+Q
-    void m.js(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "q", code: "KeyQ", ctrlKey: true, bubbles: true, cancelable: true }))`); // Wine: 디버그 통로의 키가 화면까지 안 올 때가 있다
+    if (!wine) return m.hand("press 17 16 81"); // Ctrl+Shift+Q
+    void m.js(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Q", code: "KeyQ", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))`); // Wine: 디버그 통로의 키가 화면까지 안 올 때가 있다
   };
   await m.until(`return $$(".tab").length > 4 && !!$(".top input")`);
   await sleep(500);
@@ -62,19 +65,19 @@ const gone = (ms) => wait(() => !count("moa-launcher.exe"), ms);
 let m = await open({});
 const { check, finish } = m;
 try {
-  // ---------- 처음 그대로: 창 닫기 = 숨기기
+  // ---------- 창 닫기 = 언제나 숨기기
   if (!wine) {
     win("close");
     await sleep(1200);
-    check(win("visible") === "no" && count("moa-launcher.exe") === 1, "창 닫기(Alt+F4)는 처음에는 숨기기만", win("visible"));
+    check(win("visible") === "no" && count("moa-launcher.exe") === 1, "창 닫기(Alt+F4·작업 표시줄)는 숨기기만", win("visible"));
     await m.invoke("front_window");
     await sleep(800);
     check(win("visible") === "yes", "숨은 창을 다시 앞으로");
   }
-  // ---------- 하던 일이 없으면 Ctrl+Q 로 바로
+  // ---------- 하던 일이 없으면 종료 단축키(처음 값 Ctrl+Shift+Q)로 바로
   let t = Date.now();
   await m.press();
-  check(await gone(8000), "하던 일이 없으면 Ctrl+Q 로 바로 끝남", secs(t));
+  check(await gone(8000), "하던 일이 없으면 Ctrl+Shift+Q 로 바로 끝남", secs(t));
   const place = join(data, ".window-state.json");
   check(existsSync(place) && Date.now() - statSync(place).mtimeMs < 20000, "창의 크기·위치를 적고 끝남");
 
@@ -83,7 +86,7 @@ try {
   const d = existsSync(dataFile) ? JSON.parse(readFileSync(dataFile, "utf8")) : { version: 1 };
   d.manualEntries = [...(d.manualEntries ?? []).filter((e) => e.id !== "quitgame"), { id: "quitgame", name: "종료 시험 게임", source: "manual", kind: "game", target: game, args: '-e "setInterval(()=>{},1000)"', workDir: dirname(game), location: game }];
   writeFileSync(dataFile, JSON.stringify(d));
-  m = await open({ closeQuits: true });
+  m = await open({ closeQuits: true }); // 0.26.0 에서 쓰던 설정이 남아 있어도 읽힌다
   // 0.26.0 앱 탭에는 게임이 없고, 게임 탭과 검색에는 있다
   const names = async (tab) => {
     await m.js(`$$(".tab")[${tab}].click()`);
@@ -109,7 +112,7 @@ try {
     await m.invoke("hide_window");
     await sleep(800);
     t = Date.now();
-    win("close"); // 작업 표시줄·Alt+F4: 숨어 있어도 창을 띄워 물어본다
+    outside(); // 알림 아이콘의 완전히 종료와 같은 길: 숨어 있어도 창을 띄워 물어본다
     const asked = await m.until(`return !!$(".quit")`, 6000);
     await sleep(700);
     check(asked && win("visible") === "yes" && count("moa-launcher.exe") === 1, "숨어 있을 때 종료하면 창을 띄워 물어봄", secs(t));
@@ -129,7 +132,7 @@ try {
   await sleep(300);
   t = Date.now();
   await m.press();
-  check(await gone(8000), "물어볼 때 Ctrl+Q 를 한 번 더 누르면 끝남", secs(t));
+  check(await gone(8000), "물어볼 때 Ctrl+Shift+Q 를 한 번 더 누르면 끝남", secs(t));
   const ended = Date.now();
   const saved = existsSync(join(data, "playing.json")) ? JSON.parse(readFileSync(join(data, "playing.json"), "utf8")) : [];
   check(saved.length === 1 && count("quitgame.exe") >= 1, "하던 게임은 그대로이고, 거기까지 적어 둠 (다시 켜면 이어서 셈)", JSON.stringify(saved[0]?.play ?? {}).slice(0, 160));
@@ -148,11 +151,11 @@ try {
   // ---------- 화면이 멈춰도 끝난다
   if (!wine) {
     endGame();
-    m = await open({ closeQuits: true });
+    m = await open({});
     void m.cdp("Runtime.evaluate", { expression: "setTimeout(() => { for (;;); }, 50)" });
     await sleep(700);
     t = Date.now();
-    win("close");
+    outside();
     check(await gone(15000), "화면이 멈춰 있어도 종료됨", secs(t));
   }
 } catch (e) {

@@ -1,4 +1,4 @@
-//! 0.26.0 완전히 종료: 어디서 눌러도(알림 아이콘 → 완전히 종료, ✕, Ctrl+Q, 설정) 같은 길로 끝난다.
+//! 0.26.0 완전히 종료: 어디서 눌러도(알림 아이콘 → 완전히 종료, 종료 단축키, 설정, `--quit`) 같은 길로 끝난다.
 //!
 //! 하던 일이 있는지는 화면이 안다 (방주에 맡긴 일 · 하고 있는 게임 · 음악 · 저장하지 않은 설정, src/lib/quit.ts).
 //! 그래서 화면에 먼저 묻고, 화면이 물어볼 것이 없다고 하거나 사람이 [종료]를 누르면 `now`가 끝낸다.
@@ -21,7 +21,7 @@ pub struct Quit {
     heard: AtomicU64,
 }
 
-/// 종료하려고 한다 (화면 밖에서 누른 것: 알림 아이콘, 작업 표시줄, Alt+F4).
+/// 종료하려고 한다 (화면 밖에서 누른 것: 알림 아이콘, `moa-launcher.exe --quit`).
 pub fn ask(app: &AppHandle) {
     let turn = app.state::<AppState>().quit.asked.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit(EVENT_QUIT, ());

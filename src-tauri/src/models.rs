@@ -221,8 +221,8 @@ pub struct Settings {
     /// names that no longer exist are skipped by the window (src/lib/tabs.ts).
     pub tab_order: Vec<String>,
     pub tabs_hidden: Vec<String>,
-    /// 0.26.0: ✕ (and Alt+F4) ends Moa for good instead of hiding it to the tray icon.
-    pub close_quits: bool,
+    /// 0.27.0: ends Moa for good, e.g. "Ctrl+Shift+Q". Heard by the window only (src/lib/hotkey.ts), not a global hotkey.
+    pub quit_hotkey: String,
 }
 
 impl Default for Settings {
@@ -268,7 +268,7 @@ impl Default for Settings {
             wallpaper_rest: true,
             tab_order: Vec::new(),
             tabs_hidden: Vec::new(),
-            close_quits: false,
+            quit_hotkey: "Ctrl+Shift+Q".into(),
         }
     }
 }
@@ -416,8 +416,10 @@ mod tests {
         assert_eq!(s.backdrop, "none");
         // 0.24.0: an older file has no wallpaper choices → the user's defaults (both on)
         assert!(s.wallpaper_home && s.wallpaper_rest && s.wallpaper_dir.ends_with("WallpaperChanger"));
-        // 0.26.0: ✕ keeps hiding until the person chooses otherwise
-        assert!(!s.close_quits);
+        // 0.27.0: the key that ends Moa; the ✕ choice of 0.26.0 is gone and a file that still has it is read as before
+        assert_eq!(s.quit_hotkey, "Ctrl+Shift+Q");
+        let s: Settings = serde_json::from_str(r#"{"settingsVersion":2,"hotkey":"Ctrl+Q","closeQuits":true}"#).unwrap();
+        assert_eq!((s.hotkey.as_str(), s.quit_hotkey.as_str()), ("Ctrl+Q", "Ctrl+Shift+Q"));
     }
 
     #[test]

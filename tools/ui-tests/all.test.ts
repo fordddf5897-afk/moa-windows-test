@@ -14,4 +14,5 @@ import "./game-manage.test";
 import "./wallpaper.test";
 import "./tabs.test";
 import "./wall-settings.test";
+import "./wall-fx.test";
 import "./quit.test";

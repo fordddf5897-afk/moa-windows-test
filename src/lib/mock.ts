@@ -212,7 +212,7 @@ export function createMockApi(): Api {
     wallpaperRest: true,
     tabOrder: [],
     tabsHidden: [],
-    closeQuits: false,
+    quitHotkey: "Ctrl+Shift+Q",
   };
   const listeners = new Set<Listener>();
   const emit = () => listeners.forEach((l) => l());

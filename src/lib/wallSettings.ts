@@ -1,6 +1,6 @@
 // 0.25.0 바탕화면 변경기 설정을 모아 안에서 고치기 (화면 없이, `npm test`).
 // 고친 것만 따로 모아 두었다가(Draft) 저장할 때 그것만 보낸다. 그래서 그사이 원래 창에서 다른 칸을 고쳤어도 옛 값으로 덮지 않고,
-// 화면에 없는 값(전환 효과·꾸미기)은 아예 보내지 않는다. 값의 이름과 뜻은 바탕화면 변경기 SettingsJson.cs 와 같다.
+// 화면에 없는 값(꾸미기)은 아예 보내지 않는다. 값의 이름과 뜻은 바탕화면 변경기 SettingsJson.cs 와 같다.
 import type { WallRule, WallSetMonitor, WallSettings } from "./types";
 
 type MonPatch = Partial<WallSetMonitor>;
@@ -16,7 +16,7 @@ export interface Draft {
 export const noDraft: Draft = { app: {}, mons: {}, base: "" };
 
 /** '모든 모니터에 같은 설정'일 때 같이 바뀌는 값 (따로 정한 간격은 그 모니터에만) */
-const SHARED = ["source", "folder", "url", "orientation", "order", "layout", "tileCount", "tileGap", "fit", "focus", "background", "animate", "sound"] as const;
+const SHARED = ["source", "folder", "url", "orientation", "order", "layout", "tileCount", "tileGap", "fit", "focus", "background", "animate", "sound", "fx", "fxDir", "fxMs", "fxList", "fxOrder", "tileFx"] as const;
 
 /** 고친 것까지 얹은 지금 모습 */
 export function merged(s: WallSettings, d: Draft): WallSettings {

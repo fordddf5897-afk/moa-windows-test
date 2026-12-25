@@ -18,6 +18,8 @@ namespace WallpaperChanger
             Desk.Add("settings.get", "설정 읽기", delegate { return SettingsNow(); });
             Desk.AddChange("settings.save", "설정 저장", SaveSettingsOrder);
             Desk.AddApart("settings.preview", "설정 미리보기 그림", PreviewOrder);
+            Desk.AddApart("effect.preview", "전환 효과 미리보기", EffectOrder);   // 6.12.0
+            Desk.AddChange("picture.add", "흑백 그림 전환에 쓸 그림 넣기", AddPicturesOrder);
             Desk.AddApart("settings.probe", "사진 인터넷 주소 확인", ProbeOrder);
             Desk.AddChange("profile.save", "지금 설정을 프로필로 저장", SaveProfileOrder);
             Desk.AddChange("profile.rename", "프로필 이름 바꾸기", RenameProfileOrder);
@@ -66,6 +68,7 @@ namespace WallpaperChanger
             d["open"] = SettingsOpen;
             d["settings"] = SettingsJson.Of(ConfigHandler());
             d["video"] = Media.Video != null;
+            d["effects"] = SettingsJson.Effects();   // 6.12.0: 이것이 있으면 모아에서 전환 효과도 고칠 수 있음
             d["favorites"] = PhotoPrefs.Favorites.Count;
             d["hidden"] = PhotoPrefs.Hidden.Count;
             List<object> l = new List<object>();
@@ -104,6 +107,18 @@ namespace WallpaperChanger
         // 화면 스레드 밖 (AddApart)
         object PreviewOrder(OrderDesk.Guest who, Dictionary<string, object> args)
         {
+            return SettingsForm.Shot(LookOf(args), SettingsJson.Num(args, "seed", 1, 0, int.MaxValue), SettingsJson.Num(args, "size", 480, 100, 1000));
+        }
+
+        object EffectOrder(OrderDesk.Guest who, Dictionary<string, object> args)
+        {
+            MonitorSetting m = LookOf(args);
+            if (m.Transition == "None") throw new OrderError("bad_args", "미리 볼 전환 효과를 선택해 주세요.");
+            return SettingsForm.EffectShot(m, SettingsJson.Num(args, "seed", 1, 0, int.MaxValue), SettingsJson.Num(args, "size", 480, 100, 640), SettingsJson.Num(args, "index", -1, -1, 1000));
+        }
+
+        static MonitorSetting LookOf(Dictionary<string, object> args)
+        {
             object v;
             Dictionary<string, object> md = args.TryGetValue("monitor", out v) ? v as Dictionary<string, object> : null;
             if (md == null) throw new OrderError("bad_args", "미리 볼 모니터 설정(monitor)을 알려 주세요");
@@ -112,7 +127,29 @@ namespace WallpaperChanger
             m.Height = SettingsJson.Num(md, "height", 1080, 100, 20000);
             SettingsJson.Read(m, md);
             m.Normalize();
-            return SettingsForm.Shot(m, SettingsJson.Num(args, "seed", 1, 0, int.MaxValue), SettingsJson.Num(args, "size", 480, 100, 1000));
+            return m;
+        }
+
+        // 6.12.0: 흑백 그림 전환에 쓸 그림 (설정 창의 '+ 흑백 그림 넣기...'와 같음). 원본은 그대로, 흑백으로 바꾼 사본을 '전환 그림' 폴더에
+        object AddPicturesOrder(OrderDesk.Guest who, Dictionary<string, object> args)
+        {
+            object v;
+            List<object> files = args.TryGetValue("files", out v) ? v as List<object> : null;
+            if (files == null || files.Count == 0 || files.Count > 30) throw new OrderError("bad_args", "넣을 그림(files)을 30장까지 알려 주세요");
+            List<string> done = new List<string>(), bad = new List<string>();
+            foreach (object o in files)
+            {
+                string src = o as string, why = "", name = null;
+                if (src == null || !LumaMasks.IsImage(src)) why = "png·jpg·bmp 그림이 아니에요";
+                else if (!File.Exists(src)) why = "파일이 없어요";
+                else name = LumaMasks.Import(src, out why);
+                if (name != null) done.Add(name); else bad.Add((src == null ? "?" : Path.GetFileName(src)) + " (" + why + ")");
+            }
+            if (done.Count > 0) WriteLog(By(who) + "전환 그림 " + done.Count + "장을 넣었어요: " + string.Join(", ", done.ToArray()));
+            if (done.Count == 0) throw new OrderError("failed", "넣지 못했어요: " + string.Join(", ", bad.ToArray()));
+            Dictionary<string, object> d = SettingsNow();
+            d["note"] = bad.Count > 0 ? "넣지 못한 그림: " + string.Join(", ", bad.ToArray()) : "";
+            return d;
         }
 
         object ProbeOrder(OrderDesk.Guest who, Dictionary<string, object> args)
@@ -250,6 +287,7 @@ namespace WallpaperChanger
                 case "log": text = AppInfo.LogPath; break;
                 case "dir": dir = AppInfo.Dir; break;
                 case "profiles": dir = Profiles.Folder; break;
+                case "pictures": LumaMasks.EnsureSamples(); dir = LumaMasks.Folder; break;   // 6.12.0
                 default: throw new OrderError("bad_args", "무엇을 열지(what) 알려 주세요");
             }
             try

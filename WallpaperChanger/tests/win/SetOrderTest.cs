@@ -1,5 +1,5 @@
-// 6.11.0: 모아 안의 설정 화면이 하는 주문 — 진짜 AppController·TrayApp 에 가짜 모아를 붙여서 (모니터만 가짜)
-//  꼭 볼 것: 화면에 없는 값(전환 효과·꾸미기)이 그대로 남는지, 설정 창에서 저장한 것과 파일이 같은지, 바뀐 뒤에 옛 값으로 덮지 않는지
+// 6.11.0 (전환 효과는 6.12.0): 모아 안의 설정 화면이 하는 주문 — 진짜 AppController·TrayApp 에 가짜 모아를 붙여서 (모니터만 가짜)
+//  꼭 볼 것: 화면에 없는 값(꾸미기)이 그대로 남는지, 설정 창에서 저장한 것과 파일이 같은지, 바뀐 뒤에 옛 값으로 덮지 않는지
 // 빌드: csc /r:WallpaperChanger2.exe /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Core.dll SetOrderTest.cs   실행: SetOrderTest.exe <작업 폴더>
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.Drawing.Imaging; using System.IO; using System.IO.Pipes; using System.Net; using System.Net.Sockets;
 using System.Reflection; using System.Text; using System.Threading; using System.Windows.Forms; using WallpaperChanger;
@@ -102,7 +102,7 @@ static class SetOrderTest
             Check("확인 없이는 안 됨", Code(Ask("settings.save", D("rev", rev, "settings", D("interval", 900)))) == "needs_confirm" && FileText() == before);
             Check("rev 가 없거나 다르면 안 됨", Code(Ask("settings.save", Yes("settings", D("interval", 900)))) == "bad_args" && Code(Save(D("interval", 900), "0123456789abcdef", "")) == "busy/changed" && FileText() == before);
             string bad = "";
-            foreach (Dictionary<string, object> d in new Dictionary<string, object>[] { D("interval", 1), D("interval", 90.5), D("sameForAll", "네"), D("monitors", "없음"), One("fit", "Stretch"), One("focus", "하늘"), One("background", "#12"), One("folder", "D:\\가\r\n[나쁜 줄]"), One("tileCount", 1), One("tileGap", 999), One("ownInterval", 2), One("order", 3) })
+            foreach (Dictionary<string, object> d in new Dictionary<string, object>[] { D("interval", 1), D("interval", 90.5), D("sameForAll", "네"), D("monitors", "없음"), One("fit", "Stretch"), One("focus", "하늘"), One("background", "#12"), One("folder", "D:\\가\r\n[나쁜 줄]"), One("tileCount", 1), One("tileGap", 999), One("ownInterval", 2), One("order", 3), D("flow", "Up"), One("fx", "없는 효과"), One("fxDir", "Mask:..\\없는 그림.png"), One("fxDir", "North"), One("fxMs", 100), One("fxMs", 9000), One("fxList", "Slide,없음"), One("fxOrder", "Any"), One("tileFx", "Half") })
                 if (Code(Save(d, rev, "")) != "bad_args") bad += " " + ControlPipe.Compact(d);
             Check("틀린 값은 하나도 저장하지 않음" + bad, bad.Length == 0 && FileText() == before);
             Check("없는 모니터", Code(Save(D("monitors", new List<object> { D("id", "MON-Z", "fit", "Fit") }), rev, "")) == "busy/changed" && FileText() == before);
@@ -110,7 +110,7 @@ static class SetOrderTest
             // 화면에서 한 칸만 고침 → 그 칸만 바뀌고, 화면에 없는 값은 그대로
             Dictionary<string, object> r = Save(One("fit", "Fit"), rev, "MON-A"); StoredConfig c = ConfigStore.Load();
             Check("한 칸만 고치기", Ok(r) && c.Find("MON-A").Fit == "Fit" && c.Find("MON-B").Fit == "Crop" && MiniJson.S(Mon(Res(r), 0), "fit", "") == "Fit");
-            Check("화면에 없는 값(전환 효과·이어서 바꾸기)·따로 정한 간격은 그대로", c.Find("MON-A").Transition == "None" && c.Find("MON-B").TransitionMs == 800 && c.Find("MON-C").Direction == "Left" && c.Flow == "Left" && c.Find("MON-B").OwnInterval == 120 && c.IntervalSeconds == 600);
+            Check("보내지 않은 값(전환 효과·이어서 바꾸기)·따로 정한 간격은 그대로", c.Find("MON-A").Transition == "None" && c.Find("MON-B").TransitionMs == 800 && c.Find("MON-C").Direction == "Left" && c.Flow == "Left" && c.Find("MON-B").OwnInterval == 120 && c.IntervalSeconds == 600);
             Check("꺼 둔 모니터의 설정도 그대로", c.Find("MON-꺼 둔 것") != null && c.Find("MON-꺼 둔 것").Folder == pics);
             Check("답의 rev 로 이어서 저장", MiniJson.S(Res(r), "rev", "") != rev && Ok(Save(D("interval", 900, "gameOne", true), MiniJson.S(Res(r), "rev", ""), "")) && ConfigStore.Load().IntervalSeconds == 900 && ConfigStore.Load().GameOneMonitor);
             Check("읽은 것을 그대로 저장하면 바뀌는 것이 없음", Same());
@@ -122,17 +122,17 @@ static class SetOrderTest
         Run("3) 설정 창에서 저장한 것과 같은 파일", delegate
         {
             string start = FileText(), rev = Rev();
-            Save(D("interval", 45, "resumeHold", false, "monitors", new List<object> { D("id", "MON-B", "layout", "Mix", "tileCount", 3, "tileGap", 12, "background", "#112233", "focus", "30,70", "ownInterval", 0) }), rev, "MON-B");
+            Save(D("interval", 45, "resumeHold", false, "monitors", new List<object> { D("id", "MON-B", "layout", "Mix", "tileCount", 3, "tileGap", 12, "background", "#112233", "focus", "30,70", "ownInterval", 0, "fx", "Random", "fxDir", "Up", "fxMs", 1500, "fxList", "Slide,Heart,Fade", "fxOrder", "Sequential", "tileFx", "Cascade") }, "flow", "Right"), rev, "MON-B");
             string mine = FileText(); File.WriteAllText(AppInfo.SettingsPath, start, new UTF8Encoding(true));
             AppConfig cfg = (AppConfig)read.Invoke(app, new object[] { false }); cfg.IntervalSeconds = 45; cfg.ResumeHold = false;
-            MonitorSetting b = cfg.Monitors[1]; b.Layout = "Mix"; b.TileCount = 3; b.TileGap = 12; b.Background = "#112233"; b.Focus = "30,70"; b.OwnInterval = 0;
+            MonitorSetting b = cfg.Monitors[1]; b.Layout = "Mix"; b.TileCount = 3; b.TileGap = 12; b.Background = "#112233"; b.Focus = "30,70"; b.OwnInterval = 0; b.Transition = "Random"; b.Direction = "Up"; b.TransitionMs = 1500; b.Playlist = "Slide,Heart,Fade"; b.PlaylistOrder = "Sequential"; b.TileFx = "Cascade"; cfg.Flow = "Right";
             using (SettingsForm f = new SettingsForm(cfg)) { f.SaveHandler = delegate (AppConfig c) { save.Invoke(app, new object[] { c }); }; f.StartDirty = true; f.Show(); Pump(200); ((Button)f.AcceptButton).PerformClick(); Pump(200); f.Close(); }
             Check("파일이 글자 하나까지 같음", FileText() == mine && mine != start); if (FileText() != mine) Diff(mine, FileText());
         });
         Run("4) 모든 모니터에 같은 설정", delegate
         {
             string rev = Rev(); Dictionary<string, object> r = Save(D("sameForAll", true, "monitors", new List<object> { D("id", "MON-B", "folder", tall, "orientation", "Any") }), rev, "MON-B"); StoredConfig c = ConfigStore.Load();
-            Check("고치던 모니터(2번)의 설정이 나머지에도, 전환 효과까지", Ok(r) && c.SameForAll && c.Find("MON-A").Folder == tall && c.Find("MON-C").Orientation == "Any" && c.Find("MON-A").Transition == "Slide" && c.Find("MON-A").TransitionMs == 800);
+            Check("고치던 모니터(2번)의 설정이 나머지에도, 전환 효과까지", Ok(r) && c.SameForAll && c.Find("MON-A").Folder == tall && c.Find("MON-C").Orientation == "Any" && c.Find("MON-A").Transition == "Random" && c.Find("MON-A").TransitionMs == 1500);
             Check("모니터가 안 잡히는 순간에는 저장하지 않음", NoMonitors());
         });
         Run("5) 설정 창이 열려 있으면", delegate
@@ -176,7 +176,58 @@ static class SetOrderTest
             int n = ++id; Raw("{\"id\": " + n + ", \"cmd\": \"settings.preview\", \"args\": " + ControlPipe.Compact(Look(pics, 1)) + "}\n"); Check("미리보기를 만드는 동안에도 다른 주문에 답함", Ok(Ask("ping", null)) && Take("{\"id\": " + n + ",", 10000) != null);
             Check("설정은 바뀌지 않음", FileText() == before && Code(Ask("settings.preview", null)) == "bad_args");
         });
-        Run("8) 그 밖에", delegate
+        Run("8) 전환 효과 (6.12.0)", delegate
+        {
+            Dictionary<string, object> n = Now(), fx = Sub(n, "effects"); List<object> list = MiniJson.L(fx, "list"); string wrong = "";
+            for (int i = 0; i < list.Count; i++)
+            {
+                Dictionary<string, object> e = (Dictionary<string, object>)list[i]; string v = MiniJson.S(e, "id", ""); string[] vals, labs; TransitionFx.DirMenu(v, out vals, out labs); List<object> ds = MiniJson.L(e, "dirs");
+                bool uses = v != "None" && TransitionFx.UsesDirection(v), ok = v == TransitionFx.Values[i] && MiniJson.S(e, "name", "") == TransitionFx.Labels[i] && ds.Count == (uses ? vals.Length : 0);
+                for (int k = 0; ok && k < ds.Count; k++) { Dictionary<string, object> x = (Dictionary<string, object>)ds[k]; string note = MiniJson.S(x, "note", ""); ok = MiniJson.S(x, "id", "") == vals[k] && MiniJson.S(x, "name", "") + (note.Length > 0 ? "|" + note : "") == labs[k]; }
+                if (!ok) wrong += " " + v;
+            }
+            Check("고를 것이 설정 창과 같음 (" + list.Count + "가지)" + wrong, wrong.Length == 0 && list.Count == TransitionFx.Values.Length && MiniJson.L(fx, "groups").Count == 8 && MiniJson.L(fx, "flows").Count == 3 && MiniJson.L(fx, "tiles").Count == 4);
+
+            Ok(Save(D("sameForAll", false), Rev(), "MON-A"));
+            Dictionary<string, object> r = Save(One2("MON-A", "fx", "Heart", "fxDir", "Close"), Rev(), "MON-A"); StoredConfig c = ConfigStore.Load();
+            Check("효과와 방향", Ok(r) && c.Find("MON-A").Transition == "Heart" && c.Find("MON-A").Direction == "Close" && MiniJson.S(Mon(Res(r), 0), "fx", "") == "Heart" && MiniJson.S(Mon(Res(r), 0), "fxMs", "") == "1500");
+            Save(One("fx", "Curtain"), Rev(), "MON-A"); Check("그 효과에 없는 방향은 자동으로 (설정 창과 같게)", ConfigStore.Load().Find("MON-A").Direction == "Auto" && ConfigStore.Load().Find("MON-B").Transition == "Random");
+            Save(One("fxList", string.Join(",", TransitionFx.Playable)), Rev(), "MON-A"); Check("효과를 모두 고르면 빈 목록 = 전체", ConfigStore.Load().Find("MON-A").Playlist == "");
+            Check("이어서 흐르기", Ok(Save(D("flow", "Left"), Rev(), "MON-A")) && ConfigStore.Load().Flow == "Left" && Same());
+
+            string before = FileText(); int made = 0; string bad = "", slow = "";
+            foreach (string v in TransitionFx.Values)
+            {
+                if (v == "None") continue;
+                Stopwatch w = Stopwatch.StartNew(); Dictionary<string, object> a = FxLook(pics, v, 400), got = Res(Ask("effect.preview", a)); List<object> fr = MiniJson.L(got, "frames"); if (w.ElapsedMilliseconds > 6000) slow += " " + v;
+                bool ok = fr.Count == 9 && MiniJson.S(got, "ms", "") == "400" && MiniJson.S(got, "seed", "") != "7" && MiniJson.S(got, "name", "").Length > 0;
+                if (ok) using (Bitmap p0 = Img(fr[0]), p1 = Img(fr[8])) ok = p0.Width == 320 && p0.Height == 180 && Far(p0, p1) > 20;
+                if (ok) made++; else bad += " " + v + "(" + fr.Count + ")";
+            }
+            Check("효과 " + made + "가지 모두 미리보기가 움직임" + bad + (slow.Length > 0 ? " · 느림:" + slow : ""), bad.Length == 0 && slow.Length == 0);
+            Dictionary<string, object> s1 = Res(Ask("effect.preview", FxLook(pics, "Slide", 400))), v1 = Res(Ask("settings.preview", Look(pics, 7))), v2 = Res(Ask("settings.preview", Look(pics, int.Parse(MiniJson.S(s1, "seed", "0")))));
+            using (Bitmap f0 = Img(MiniJson.L(s1, "frames")[0]), f1 = Img(MiniJson.L(s1, "frames")[8]), a0 = Pic(v1), a1 = Pic(v2)) Check("첫 장면 = 지금 미리보기, 마지막 장면 = 답으로 온 seed 의 미리보기", Far(f0, a0) < 6 && Far(f1, a1) < 6 && MiniJson.S(v1, "photo", "") != MiniJson.S(v2, "photo", ""));
+            Dictionary<string, object> seq = FxLook(pics, "Random", 400); Dictionary<string, object> sm = (Dictionary<string, object>)seq["monitor"]; sm["fxList"] = "Fade,Wipe,Heart"; sm["fxOrder"] = "Sequential"; string order = ""; int at = -1;
+            for (int i = 0; i < 4; i++) { seq["index"] = at; Dictionary<string, object> g = Res(Ask("effect.preview", seq)); at = int.Parse(MiniJson.S(g, "index", "-9")); order += MiniJson.S(g, "name", "").Replace("목록 → ", "").Split(' ')[0] + " "; }
+            Check("효과 목록 차례대로: " + order, order == "페이드 닦아내기 하트 페이드 ");
+            Check("긴 효과는 48장까지", MiniJson.L(Res(Ask("effect.preview", FxLook(pics, "Fade", 5000))), "frames").Count == 48);
+            string busyPics = Path.Combine(root, "자글자글"); Directory.CreateDirectory(busyPics); Random dice = new Random(5);
+            for (int i = 1; i <= 2; i++) using (Bitmap b = new Bitmap(900, 600)) { using (Graphics g = Graphics.FromImage(b)) { g.Clear(i == 1 ? Color.DarkRed : Color.Teal); for (int k = 0; k < 9000; k++) using (SolidBrush br = new SolidBrush(Color.FromArgb(dice.Next(256), dice.Next(256), dice.Next(256)))) g.FillRectangle(br, dice.Next(900), dice.Next(600), 3 + dice.Next(9), 3 + dice.Next(9)); } b.Save(Path.Combine(busyPics, i + ".jpg"), ImageFormat.Jpeg); }
+            foreach (int size in new int[] { 400, 640 }) { Dictionary<string, object> big = FxLook(busyPics, "Confetti", 3000); big["size"] = size; List<object> fr = MiniJson.L(Res(Ask("effect.preview", big)), "frames"); int sum = 0; foreach (object o in fr) sum += ((string)o).Length; Check("복잡한 사진도 한 줄 1MB 아래 (" + size + ": " + fr.Count + "장 " + sum / 1000 + "KB)", fr.Count >= 12 && sum < 1000 * 1000); }
+            Check("효과가 없거나 사진이 없으면", Code(Ask("effect.preview", FxLook(pics, "None", 400))) == "bad_args" && MiniJson.S(Res(Ask("effect.preview", FxLook(Path.Combine(root, "빈 폴더"), "Fade", 400))), "message", "").Contains("없어요"));
+
+            string pic = Path.Combine(root, "내 그림.png"), text = Path.Combine(root, "글.txt"); using (Bitmap b = new Bitmap(64, 40)) { using (Graphics g = Graphics.FromImage(b)) { g.Clear(Color.White); g.FillRectangle(Brushes.Navy, 0, 0, 32, 40); } b.Save(pic, ImageFormat.Png); } File.WriteAllText(text, "글"); byte[] was = File.ReadAllBytes(pic);
+            int had = LumaMasks.List().Count;
+            Check("흑백 그림: 확인·그림 아닌 것·없는 파일", Code(Ask("picture.add", D("files", new List<object> { pic }))) == "needs_confirm" && Code(Ask("picture.add", Yes("files", new List<object> { text }))) == "failed" && Code(Ask("picture.add", Yes("files", new List<object> { Path.Combine(root, "없음.png") }))) == "failed" && Code(Ask("picture.add", Yes())) == "bad_args" && LumaMasks.List().Count == had);
+            r = Ask("picture.add", Yes("files", new List<object> { pic, text })); string made2 = "Mask:" + Path.Combine("전환 그림", "내 그림.png"); bool there = false;
+            foreach (object o in MiniJson.L(Sub(Res(r), "effects"), "list")) if (MiniJson.S((Dictionary<string, object>)o, "id", "") == "Luma") foreach (object x in MiniJson.L((Dictionary<string, object>)o, "dirs")) if (MiniJson.S((Dictionary<string, object>)x, "id", "") == made2 && MiniJson.S((Dictionary<string, object>)x, "name", "") == "내 그림") there = true;
+            Check("흑백 그림 넣기 → 방향 목록에, 못 넣은 것은 알려 줌, 원본 그대로", Ok(r) && there && MiniJson.S(Res(r), "note", "").Contains("글.txt") && File.ReadAllBytes(pic).Length == was.Length);
+            Check("미리보기·그림 넣기는 설정을 바꾸지 않음", FileText() == before);
+            Check("넣은 그림으로 저장", Ok(Save(One2("MON-A", "fx", "Luma", "fxDir", made2), Rev(), "MON-A")) && ConfigStore.Load().Find("MON-A").Direction == made2);
+            File.Delete(Path.Combine(LumaMasks.Folder, "내 그림.png")); Pump(2300); string rev = Rev();
+            Check("쓰던 그림이 없어져도 다른 칸은 저장됨 (값은 그대로)", Ok(Save(One("fit", "Crop"), rev, "MON-A")) && ConfigStore.Load().Find("MON-A").Direction == made2);
+        });
+        Run("9) 그 밖에", delegate
         {
             PhotoPrefs.Hide(Path.Combine(pics, "1.jpg"));
             Check("다시 안 보기 비우기", MiniJson.S(Now(), "hidden", "") == "1" && Code(Ask("hidden.clear", null)) == "needs_confirm" && MiniJson.S(Res(Ask("hidden.clear", Yes())), "hidden", "") == "0");
@@ -195,6 +246,10 @@ static class SetOrderTest
 
     static void Run(string name, Action a) { Console.WriteLine(name); Stopwatch sw = Stopwatch.StartNew(); try { a(); } catch (Exception ex) { Check("예외 없이 끝남 - " + ex, false); } Console.WriteLine("  (" + sw.ElapsedMilliseconds + "ms)"); }
     static Dictionary<string, object> One(string key, object v) { return D("monitors", new List<object> { D("id", "MON-A", key, v) }); }
+    static Dictionary<string, object> One2(string who, params object[] kv) { Dictionary<string, object> m = D(kv); m["id"] = who; return D("monitors", new List<object> { m }); }
+    static Dictionary<string, object> FxLook(string folder, string fx, int ms) { Dictionary<string, object> a = Look(folder, 7), m = (Dictionary<string, object>)a["monitor"]; m["fx"] = fx; m["fxMs"] = ms; return a; }
+    static Bitmap Img(object text) { return new Bitmap(new MemoryStream(Convert.FromBase64String((string)text))); }
+    static double Far(Bitmap a, Bitmap b) { double t = 0; int n = 0; for (int y = 5; y < a.Height; y += 12) for (int x = 5; x < a.Width; x += 12) { Color p = a.GetPixel(x, y), q = b.GetPixel(x, y); t += (Math.Abs(p.R - q.R) + Math.Abs(p.G - q.G) + Math.Abs(p.B - q.B)) / 3.0; n++; } return t / n; }
     // 읽은 것을 통째로 다시 보냄 (모아가 하는 것처럼)
     static bool Same() { string before = FileText(); Dictionary<string, object> n = Now(); bool ok = Ok(Save(Sub(n, "settings"), MiniJson.S(n, "rev", ""), "MON-A")); if (FileText() != before) Diff(before, FileText()); return ok && FileText() == before; }
     static bool NoMonitors() { string before = FileText(), rev = Rev(); mons.Count = 0; string c = Code(Save(D("interval", 77), rev, "")); mons.Count = 3; return c == "busy" && FileText() == before; }

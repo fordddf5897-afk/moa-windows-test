@@ -1,5 +1,5 @@
-﻿// 6.11.0: 설정 값 ↔ JSON (모아 안의 설정 화면). 설정 창 '화면 설정'·'일반' 탭의 값만 다룸
-//  전환 효과·꾸미기처럼 여기 없는 값은 읽어 온 설정에 있던 그대로 남음. 저장은 설정 창과 같은 AppController.SaveSettings 로
+﻿// 6.11.0: 설정 값 ↔ JSON (모아 안의 설정 화면). 설정 창 '화면 설정'·'일반' 탭의 값, 6.12.0부터 전환 효과도
+//  꾸미기처럼 여기 없는 값은 읽어 온 설정에 있던 그대로 남음. 저장은 설정 창과 같은 AppController.SaveSettings 로
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -22,6 +22,7 @@ namespace WallpaperChanger
             d["gpu"] = c.UseGpu;
             d["gpuVideo"] = c.UseGpuVideo;
             d["gameOne"] = c.GameOneMonitor;
+            d["flow"] = c.Flow;   // 6.12.0
             List<object> l = new List<object>();
             foreach (MonitorSetting m in c.Monitors) l.Add(Of(m));
             d["monitors"] = l;
@@ -39,7 +40,57 @@ namespace WallpaperChanger
             d["fit"] = m.Fit; d["focus"] = m.Focus; d["background"] = m.Background;
             d["animate"] = m.AnimateGif; d["sound"] = m.VideoSound;
             d["ownInterval"] = m.OwnInterval;
+            // 6.12.0: 전환 효과
+            d["fx"] = m.Transition; d["fxDir"] = m.Direction; d["fxMs"] = m.TransitionMs;
+            d["fxList"] = m.Playlist; d["fxOrder"] = m.PlaylistOrder; d["tileFx"] = m.TileFx;
             return d;
+        }
+
+        // 6.12.0: 고를 수 있는 전환 효과와 방향 (이름·설명은 설정 창과 같은 것). 모아가 목록을 따로 갖지 않게 여기서 다 줌
+        public static Dictionary<string, object> Effects()
+        {
+            List<object> list = new List<object>(), groups = new List<object>();
+            for (int i = 0; i < TransitionFx.Values.Length; i++)
+            {
+                string v = TransitionFx.Values[i];
+                Dictionary<string, object> e = new Dictionary<string, object>();
+                e["id"] = v; e["name"] = TransitionFx.Labels[i]; e["group"] = TransitionFx.Group(v);
+                List<object> dirs = new List<object>();
+                if (v != "None" && TransitionFx.UsesDirection(v))
+                {
+                    string[] values, labels;
+                    TransitionFx.DirMenu(v, out values, out labels);
+                    for (int k = 0; k < values.Length; k++)
+                    {
+                        string[] text = labels[k].Split('|');
+                        dirs.Add(Item(values[k], text[0], text.Length > 1 ? text[1] : ""));
+                    }
+                }
+                e["dirs"] = dirs;
+                list.Add(e);
+            }
+            for (int i = 0; i < TransitionFx.Groups.Length; i++) groups.Add(Item(TransitionFx.Groups[i], TransitionFx.GroupLabels[i], TransitionFx.GroupHints[i]));
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["list"] = list;
+            d["groups"] = groups;
+            d["flows"] = Items(SettingsForm.FlowValues, SettingsForm.FlowLabels);
+            d["tiles"] = Items(SettingsForm.TileFxValues, SettingsForm.TileFxLabels);
+            return d;
+        }
+
+        static Dictionary<string, object> Item(string id, string name, string note)
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["id"] = id; d["name"] = name;
+            if (note.Length > 0) d["note"] = note;
+            return d;
+        }
+
+        static List<object> Items(string[] ids, string[] names)
+        {
+            List<object> l = new List<object>();
+            for (int i = 0; i < ids.Length; i++) l.Add(Item(ids[i], names[i], ""));
+            return l;
         }
 
         // ---------------- JSON → 설정 (적힌 것만 바꿈. 모양이 틀리면 아무것도 저장하지 않게 오류) ----------------
@@ -56,6 +107,7 @@ namespace WallpaperChanger
             c.UseGpu = Yes(d, "gpu", c.UseGpu);
             c.UseGpuVideo = Yes(d, "gpuVideo", c.UseGpuVideo);
             c.GameOneMonitor = Yes(d, "gameOne", c.GameOneMonitor);
+            c.Flow = One(d, "flow", c.Flow, SettingsForm.FlowValues);
             object v;
             if (d.TryGetValue("monitors", out v) && v != null)
             {
@@ -99,7 +151,35 @@ namespace WallpaperChanger
             int own = Num(d, "ownInterval", m.OwnInterval, 0, StoredConfig.MaxInterval);
             if (own > 0 && own < StoredConfig.MinInterval) throw Bad("ownInterval");
             m.OwnInterval = own;
+            ReadEffect(m, d);
         }
+
+        // 6.12.0: 전환 효과
+        static void ReadEffect(MonitorSetting m, Dictionary<string, object> d)
+        {
+            m.Transition = One(d, "fx", m.Transition, TransitionFx.Values);
+            string dir = Text(d, "fxDir", m.Direction);
+            if (dir != m.Direction && Array.IndexOf(TransitionFx.AllDirs, dir) < 0 && !LumaMasks.List().Exists(x => x.Key == dir)) throw Bad("fxDir");
+            m.Direction = dir;
+            if (Has(d, "fx") || Has(d, "fxDir"))
+            {
+                // 설정 창과 같게: 이 효과에 없는 방향이면 자동
+                string[] values, labels;
+                TransitionFx.DirMenu(m.Transition, out values, out labels);
+                if (Array.IndexOf(values, m.Direction) < 0) m.Direction = "Auto";
+            }
+            m.TransitionMs = Num(d, "fxMs", m.TransitionMs, 200, 5000);
+            if (Has(d, "fxList"))
+            {
+                m.Playlist = Text(d, "fxList", "");
+                foreach (string part in m.Playlist.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                    if (Array.IndexOf(TransitionFx.Playable, part) < 0) throw Bad("fxList");
+            }
+            m.PlaylistOrder = One(d, "fxOrder", m.PlaylistOrder, "Shuffle", "Sequential");
+            m.TileFx = One(d, "tileFx", m.TileFx, SettingsForm.TileFxValues);
+        }
+
+        static bool Has(Dictionary<string, object> d, string key) { object v; return d.TryGetValue(key, out v) && v != null; }
 
         // ---------------- 값 하나 ----------------
         static OrderError Bad(string key) { return new OrderError("bad_args", "설정 값이 잘못됐어요: " + key); }

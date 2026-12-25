@@ -103,8 +103,8 @@ export interface Settings {
   /** 0.25.0: 탭 순서와 숨긴 탭 ("home" · "games" · "cat:이름" …). 비어 있으면 처음 그대로 (lib/tabs.ts) */
   tabOrder: string[];
   tabsHidden: string[];
-  /** 0.26.0: ✕(와 Alt+F4)를 누르면 알림 아이콘으로 숨지 않고 완전히 종료 */
-  closeQuits: boolean;
+  /** 0.27.0: 완전히 종료하는 단축키 (모아 창이 앞에 있을 때만) */
+  quitHotkey: string;
 }
 
 // ---- 0.24.0 바탕화면 변경기 (src-tauri/src/wallpaper.rs, 답의 모양은 그 프로그램의 wallpaper.status) ----
@@ -172,7 +172,7 @@ export type WallOrder =
   | WallSetOrder;
 
 // ---- 0.25.0 바탕화면 변경기의 설정 (그 프로그램의 settings.get, SettingsJson.cs) ----
-export type WallSetOrder = "settings.get" | "settings.save" | "settings.preview" | "settings.probe" | "profile.save" | "profile.rename" | "profile.delete" | "plan.save" | "hidden.clear" | "file.open";
+export type WallSetOrder = "settings.get" | "settings.save" | "settings.preview" | "settings.probe" | "effect.preview" | "picture.add" | "profile.save" | "profile.rename" | "profile.delete" | "plan.save" | "hidden.clear" | "file.open";
 export interface WallSetMonitor {
   id: string;
   index: number;
@@ -199,6 +199,45 @@ export interface WallSetMonitor {
   sound: boolean;
   /** 이 모니터만의 간격 (초). 0 = 같이 쓰는 간격 */
   ownInterval: number;
+  // 0.27.0 전환 효과 (바탕화면 변경기 6.12.0+, 그 앞 버전은 보내지 않는다)
+  fx?: string;
+  /** "Auto" · "Left" … · "Mask:<흑백 그림>" */
+  fxDir?: string;
+  fxMs?: number;
+  /** 무작위에서 나올 효과 ("Slide,Heart"). "" = 전부 */
+  fxList?: string;
+  fxOrder?: string;
+  tileFx?: string;
+}
+export interface WallNamed {
+  id: string;
+  name: string;
+  note?: string;
+}
+export interface WallEffect {
+  id: string;
+  name: string;
+  group: string;
+  /** 비어 있으면 방향이 없는 효과 */
+  dirs: WallNamed[];
+}
+/** 고를 수 있는 전환 효과 */
+export interface WallEffects {
+  list: WallEffect[];
+  groups: WallNamed[];
+  flows: WallNamed[];
+  tiles: WallNamed[];
+}
+/** effect.preview 의 답 */
+export interface WallFrames {
+  /** JPEG (base64). 없으면 message */
+  frames?: string[];
+  ms?: number;
+  name?: string;
+  /** 마지막 장면의 사진. settings.preview 에 넣으면 같은 그림 */
+  seed?: number;
+  index?: number;
+  message?: string;
 }
 export interface WallSettings {
   interval: number;
@@ -211,6 +250,8 @@ export interface WallSettings {
   gpu: boolean;
   gpuVideo: boolean;
   gameOne: boolean;
+  /** 여러 모니터 이어서 흐르기 (6.12.0+) */
+  flow?: string;
   monitors: WallSetMonitor[];
 }
 export interface WallProfile {
@@ -237,6 +278,8 @@ export interface WallSetState {
   settings: WallSettings;
   /** 이 PC에서 영상을 쓸 수 있는지 */
   video: boolean;
+  /** 0.27.0 고를 수 있는 전환 효과 (6.12.0+). 없으면 전환 효과는 원래 창에서 */
+  effects?: WallEffects;
   favorites: number;
   hidden: number;
   profiles: WallProfile[];

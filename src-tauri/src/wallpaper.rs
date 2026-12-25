@@ -29,7 +29,7 @@ const SINCE: &str = "6.10.0";
 /// It answers from its screen thread, which can be busy for a moment while it changes a picture.
 const ORDER_WAIT: Duration = Duration::from_secs(10);
 /// These read a photo folder, open a video or ask a web address first.
-const SLOW: &[&str] = &["settings.preview", "settings.probe"];
+const SLOW: &[&str] = &["settings.preview", "settings.probe", "effect.preview", "picture.add"];
 const SLOW_WAIT: Duration = Duration::from_secs(40);
 /// Drop an unused link after this long.
 const LINK_IDLE: Duration = Duration::from_secs(5 * 60);
@@ -52,6 +52,9 @@ const ORDERS: &[&str] = &[
     "settings.save",
     "settings.preview",
     "settings.probe",
+    // 0.27.0 (6.12.0+) the frames of a change between two pictures; copies of pictures for the 흑백 그림 effect
+    "effect.preview",
+    "picture.add",
     "profile.save",
     "profile.rename",
     "profile.delete",
@@ -740,6 +743,23 @@ mod talk {
         assert_eq!(get().await.unwrap()["settings"], was["settings"]);
         let pic = hub.order("settings.preview", json!({"monitor": was["settings"]["monitors"][0], "seed": 3, "size": 300})).await.unwrap();
         println!("미리보기: {} · 그림 {}자", pic["photo"], pic["image"].as_str().unwrap_or("").len());
+
+        // 0.27.0 전환 효과 (6.12.0+): 목록, 장면들(긴 줄), 저장하고 되돌리기
+        let now = get().await.unwrap();
+        println!("전환 효과 {}가지", now["effects"]["list"].as_array().unwrap().len());
+        let mut m = now["settings"]["monitors"][0].clone();
+        (m["fx"], m["fxDir"], m["fxMs"]) = (json!("Heart"), json!("Close"), json!(2000));
+        let fx = hub.order("effect.preview", json!({"monitor": m, "seed": 3, "size": 480})).await.unwrap();
+        let frames = fx["frames"].as_array().unwrap();
+        println!("미리보기 장면 {}장 · {} · 모두 {}KB", frames.len(), fx["name"], frames.iter().map(|f| f.as_str().unwrap().len()).sum::<usize>() / 1024);
+        assert_eq!(frames.len(), 48);
+        let id = &m["id"];
+        let next = save(json!({"flow": "Left", "monitors": [{"id": id, "fx": "Heart", "fxDir": "Close"}]}), &now["rev"], true).await.unwrap();
+        assert_eq!((&next["settings"]["monitors"][0]["fxDir"], &next["settings"]["flow"]), (&json!("Close"), &json!("Left")));
+        let old = &now["settings"]["monitors"][0];
+        save(json!({"flow": now["settings"]["flow"], "monitors": [{"id": id, "fx": old["fx"], "fxDir": old["fxDir"]}]}), &next["rev"], true).await.unwrap();
+        assert_eq!(get().await.unwrap()["settings"], now["settings"]);
+        println!("없는 그림: {:?}", hub.order("picture.add", json!({"files": ["/없는 것.png"], "confirmed": true})).await.unwrap_err());
 
         // 모아가 갑자기 꺼지면 30~35초 뒤 스스로 움직인다
         hub.rest(true).await;

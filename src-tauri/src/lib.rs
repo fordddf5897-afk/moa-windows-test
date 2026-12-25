@@ -76,14 +76,20 @@ use tauri_plugin_global_shortcut::ShortcutState;
 
 /// Command-line flag the autostart entry uses: start hidden in the tray.
 const AUTOSTART_FLAG: &str = "--autostart";
+/// `moa-launcher.exe --quit`: ends the Moa that is running, like the tray icon's 완전히 종료 (it still asks when something is going on).
+const QUIT_FLAG: &str = "--quit";
 
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         // Must be first: a second launch just shows the existing window.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            window::show(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|a| a == QUIT_FLAG) {
+                quit::ask(app); // the same as the tray icon's 완전히 종료
+            } else {
+                window::show(app);
+            }
         }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -112,6 +118,9 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            if std::env::args().any(|a| a == QUIT_FLAG) {
+                std::process::exit(0); // nothing was running
+            }
             let handle = app.handle().clone();
             let paths = Paths::resolve(&handle)?;
 
@@ -207,15 +216,10 @@ pub fn run() {
             WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
                 window::report_size(window.app_handle());
             }
-            // Alt+F4 / close: hide to tray, or end for good when the person chose that for ✕ (0.26.0).
+            // ✕ / Alt+F4 / 작업 표시줄의 '창 닫기': always just hides to the tray icon.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
-                let app = window.app_handle();
-                if app.state::<AppState>().settings().close_quits {
-                    quit::ask(app);
-                } else {
-                    window::hide(app);
-                }
+                window::hide(window.app_handle());
             }
             _ => {}
         })

@@ -827,7 +827,7 @@ namespace WallpaperChanger
             get { return Path.Combine(AppInfo.Dir, "전환 그림"); }
         }
 
-        static bool IsImage(string p)
+        internal static bool IsImage(string p)
         {
             string e = Path.GetExtension(p).ToLowerInvariant();
             return e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".bmp";

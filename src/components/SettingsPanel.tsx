@@ -4,6 +4,8 @@ import type { Api } from "../lib/api";
 import { errorText } from "../lib/api";
 import type { AppInfo, AppView, LocaleTools, PlaySummary, Settings } from "../lib/types";
 import { deleteRow } from "../lib/deleteKey";
+import { comboOf, modsOf, openKeyProblem, quitKeyProblem } from "../lib/hotkey";
+import { quitKeyOf } from "../lib/quit";
 import { canHide, stepTab, tabName } from "../lib/tabs";
 import { ConfirmDialog, type ConfirmState } from "./ConfirmDialog";
 import { CloseIcon, DownIcon, EditIcon, FolderIcon, PlusIcon, TrashIcon, UpIcon } from "./Icons";
@@ -34,21 +36,13 @@ function playText(secs: number): string {
   return m < 60 ? `${m}분` : `${Math.floor(m / 60).toLocaleString()}시간${m % 60 ? ` ${m % 60}분` : ""}`;
 }
 
-/** "KeyK" -> "K", "Digit1" -> "1", "Space" -> "Space" (format the Rust side understands) */
-function keyName(code: string): string | null {
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
-  if (/^Digit\d$/.test(code)) return code.slice(5);
-  if (/^F\d{1,2}$/.test(code)) return code;
-  const ok = ["Space", "Backquote", "Minus", "Equal", "BracketLeft", "BracketRight", "Backslash", "Semicolon", "Quote", "Comma", "Period", "Slash", "Enter", "Tab", "Insert", "Home", "End", "PageUp", "PageDown"];
-  return ok.includes(code) ? code : null;
-}
-
-function HotkeyInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+function HotkeyInput({ label, value, problem, onCommit }: { label: string; value: string; /** 쓸 수 없는 이유 ("" = 써도 됨) */ problem: (key: string) => string; onCommit: (v: string) => void }) {
   const [recording, setRecording] = useState(false);
   const [preview, setPreview] = useState("");
   return (
     <button
       className={"hotkey-input" + (recording ? " recording" : "")}
+      aria-label={`${label}: ${value}`}
       onClick={() => {
         setRecording(true);
         setPreview("");
@@ -62,16 +56,14 @@ function HotkeyInput({ value, onCommit }: { value: string; onCommit: (v: string)
           setRecording(false);
           return;
         }
-        const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean) as string[];
-        const k = keyName(e.code);
+        const mods = modsOf(e.nativeEvent);
+        const key = comboOf(e.nativeEvent);
         setPreview(mods.join("+"));
-        if (!k) return;
-        if (!mods.length && !/^F\d/.test(k)) {
-          setPreview("Ctrl, Alt, Shift 중 하나와 함께 눌러 주세요");
-          return;
-        }
+        if (!key) return;
+        const why = !mods.length && !/^F\d/.test(key) ? "Ctrl, Alt, Shift 중 하나와 함께 눌러 주세요" : problem(key);
+        if (why) return setPreview(why);
         setRecording(false);
-        onCommit([...mods, k].join("+"));
+        if (key !== value) onCommit(key);
       }}
     >
       {recording ? preview || "원하는 키 조합을 누르세요…" : value}
@@ -175,23 +167,18 @@ export function SettingsPanel({ api, settings, categories, hiddenApps, onChange,
           <section>
             <h4>일반</h4>
             <Row title="열기 단축키" desc="어디서든 이 키로 모아를 열고 숨겨요.">
-              <HotkeyInput value={settings.hotkey} onCommit={(hotkey) => save({ hotkey })} />
+              <HotkeyInput label="열기 단축키" value={settings.hotkey} problem={(k) => openKeyProblem(k, settings.quitHotkey)} onCommit={(hotkey) => save({ hotkey })} />
             </Row>
             {info?.hotkeyError && <p className="error-text">{info.hotkeyError}</p>}
+            <Row title="완전히 종료 단축키" desc="모아 창에서 누르면 알림 아이콘까지 꺼져요. 하던 일이 있으면 먼저 물어봐요. ✕와 Esc는 숨기기만 해요.">
+              <HotkeyInput label="완전히 종료 단축키" value={settings.quitHotkey} problem={(k) => quitKeyProblem(k, settings.hotkey)} onCommit={(quitHotkey) => save({ quitHotkey })} />
+            </Row>
+            {!quitKeyOf(settings) && <p className="error-text">열기 단축키와 같아서 지금은 듣지 않아요. 둘 중 하나를 바꿔 주세요.</p>}
             <Row title="윈도우 시작할 때 자동 실행" desc="로그인하면 알림 아이콘에 조용히 켜져 있어요.">
               <Toggle checked={settings.autostart} onChange={(autostart) => save({ autostart })} />
             </Row>
             <Row title="다른 곳을 클릭하면 숨기기" desc="켜면 팝업처럼 바로 숨고, 끄면 보통 창처럼 남아 있어요.">
               <Toggle checked={settings.hideOnBlur} onChange={(hideOnBlur) => save({ hideOnBlur })} />
-            </Row>
-            <Row title="닫기 버튼(✕)을 누르면" desc={settings.closeQuits ? "완전히 꺼져요. 하던 일이 있으면 먼저 물어봐요. 다시 쓰려면 모아를 새로 켜야 해요." : `알림 아이콘에 남아 있어서 ${settings.hotkey}로 바로 열려요. 완전히 종료하려면 Ctrl+Q를 눌러요.`}>
-              <div className="seg" role="radiogroup" aria-label="닫기 버튼을 누르면">
-                {([[false, "숨기기"], [true, "완전히 종료"]] as const).map(([on, label]) => (
-                  <button key={label} role="radio" aria-checked={settings.closeQuits === on} className={settings.closeQuits === on ? "on" : ""} onClick={() => save({ closeQuits: on })}>
-                    {label}
-                  </button>
-                ))}
-              </div>
             </Row>
             <Row title="프로그램을 실행하면 숨기기">
               <Toggle checked={settings.hideAfterLaunch} onChange={(hideAfterLaunch) => save({ hideAfterLaunch })} />
@@ -351,7 +338,7 @@ export function SettingsPanel({ api, settings, categories, hiddenApps, onChange,
             <p className="muted">Moa Launcher {info?.version}</p>
             <div className="btn-row">
               <button className="btn" onClick={() => api.openDataDir()}>설정 파일 폴더 열기</button>
-              <button className="btn danger" onClick={onQuit} title="Ctrl+Q">모아 완전히 종료</button>
+              <button className="btn danger" onClick={onQuit} title={quitKeyOf(settings) || undefined}>모아 완전히 종료</button>
             </div>
           </section>
         </div>

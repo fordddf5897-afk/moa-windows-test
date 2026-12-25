@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { Doing } from "../lib/quit";
 
-export function QuitDialog({ list, onStay, onHide, onQuit }: { list: Doing[]; onStay: () => void; onHide: () => void; onQuit: () => void }) {
+export function QuitDialog({ list, quitKey, onStay, onHide, onQuit }: { list: Doing[]; quitKey: string; onStay: () => void; onHide: () => void; onQuit: () => void }) {
   const no = useRef<HTMLButtonElement>(null);
   useEffect(() => no.current?.focus(), []);
   return (
@@ -36,7 +36,7 @@ export function QuitDialog({ list, onStay, onHide, onQuit }: { list: Doing[]; on
           <button className="btn" onClick={onHide}>
             숨기기
           </button>
-          <button className="btn danger" onClick={onQuit} title="Ctrl+Q를 한 번 더 눌러도 돼요">
+          <button className="btn danger" onClick={onQuit} title={quitKey ? `${quitKey}를 한 번 더 눌러도 돼요` : undefined}>
             완전히 종료
           </button>
         </div>

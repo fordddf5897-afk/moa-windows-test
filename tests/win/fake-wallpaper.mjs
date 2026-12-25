@@ -2,7 +2,7 @@
 // 진짜는 다른 저장소에 있어서 이 시험기에 없다. 진짜와 같은지는 리눅스에서 같은 시험으로 본다:
 //   LOGNAME=x node tests/win/fake-wallpaper.mjs &   →  cd tools/logic-tests && LOGNAME=x cargo test real_one -- --ignored
 //   (진짜로는 tools/wallpaper-host/run.sh)
-// 0.25.0: 6.11.0 의 설정 주문도 (settings.* · profile.* · plan.save). sets: false 면 6.10 처럼 모른다.
+// 0.25.0: 6.11.0 의 설정 주문도 (settings.* · profile.* · plan.save), 0.27.0: 6.12.0 의 전환 효과도 (effects · effect.preview). sets: false 면 6.10 처럼 모른다.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
@@ -18,6 +18,19 @@ const SIZE = [
   [2560, 1440],
   [1440, 2560],
 ];
+const dir = (id, name) => ({ id, name });
+const EFFECTS = {
+  list: [
+    { id: "None", name: "없음", group: "None", dirs: [] },
+    { id: "Random", name: "무작위", group: "Move", dirs: [dir("Auto", "자동")] },
+    { id: "Slide", name: "밀어내기", group: "Move", dirs: [dir("Auto", "자동"), dir("Left", "← 왼쪽으로")] },
+    { id: "Heart", name: "하트", group: "Open", dirs: [dir("Auto", "자동"), dir("Open", "펼치기"), dir("Close", "오므리기")] },
+    { id: "Fade", name: "페이드", group: "None", dirs: [] },
+  ],
+  groups: [dir("Move", "8방향"), dir("Open", "펼침·모음"), dir("None", "방향 없음")],
+  flows: [dir("Off", "모니터마다 따로"), dir("Right", "이어서 흐르기 → (왼쪽부터)"), dir("Left", "이어서 흐르기 ← (오른쪽부터)")],
+  tiles: [dir("Whole", "화면 전체 하나"), dir("Together", "칸마다 동시에")],
+};
 const iso = (ms) => {
   const d = new Date(ms);
   return new Date(ms - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
@@ -28,8 +41,8 @@ export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 
   mkdirSync(FILES, { recursive: true });
   const favFile = join(FILES, "즐겨찾기.txt");
   const s = { holds: [], at: [0, 2, 3], profile: "낮", busy: false, log: [], hidden: [], guests: new Set(), saves: [] };
-  const monitor = (i) => ({ id: "MON-" + i, index: i + 1, name: i + 1 + "번", width: SIZE[i][0], height: SIZE[i][1], x: 0, y: 0, source: "Folder", folder: dirname(photos[0]), url: "", orientation: "Auto", order: "Random", layout: "Single", tileCount: 0, tileGap: 8, fit: "Crop", focus: "Center", background: "Blur", animate: true, sound: false, ownInterval: 0 });
-  s.set = { interval: every, sameForAll: false, align: true, bangju: true, autoStart: false, resume: true, resumeHold: true, gpu: true, gpuVideo: true, gameOne: false, monitors: [0, 1, 2].map(monitor) };
+  const monitor = (i) => ({ id: "MON-" + i, index: i + 1, name: i + 1 + "번", width: SIZE[i][0], height: SIZE[i][1], x: 0, y: 0, source: "Folder", folder: dirname(photos[0]), url: "", orientation: "Auto", order: "Random", layout: "Single", tileCount: 0, tileGap: 8, fit: "Crop", focus: "Center", background: "Blur", animate: true, sound: false, ownInterval: 0, fx: "Slide", fxDir: "Left", fxMs: 800, fxList: "", fxOrder: "Shuffle", tileFx: "Whole" });
+  s.set = { interval: every, sameForAll: false, align: true, bangju: true, autoStart: false, resume: true, resumeHold: true, gpu: true, gpuVideo: true, gameOne: false, flow: "Off", monitors: [0, 1, 2].map(monitor) };
   Object.assign(s, { rev: 1, planRev: 1, profiles: ["낮", "밤 용"], plan: { on: true, rules: [] }, open: false });
   let next = Date.now() + every * 1000;
   const left = new Map(); // 이름표 → 마지막 연결이 끊긴 때
@@ -47,6 +60,7 @@ export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 
     open: s.open,
     settings: structuredClone(s.set),
     video: true,
+    effects: EFFECTS,
     favorites: 3,
     hidden: s.hidden.length,
     profiles: s.profiles.map((name) => ({ name, interval: "10분", saved: "2026-12-25 10:00", current: name === s.profile, plans: s.plan.rules.filter((r) => r.profile === name).length })),
@@ -62,6 +76,12 @@ export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 
         return now();
       case "settings.preview":
         return { photo: photos[a.seed % photos.length], tiles: 1, image: readFileSync(images[a.seed % images.length]).toString("base64") };
+      case "effect.preview": {
+        s.shows = [...(s.shows ?? []), a];
+        const pic = (n) => readFileSync(images[n % images.length]).toString("base64");
+        const n = Math.max(8, Math.min(48, Math.floor((a.monitor.fxMs * 24) / 1000)));
+        return { frames: Array.from({ length: n }, (_, i) => pic(a.seed + (i > n / 2 ? 1 : 0))), ms: a.monitor.fxMs, name: EFFECTS.list.find((e) => e.id === a.monitor.fx).name, seed: a.seed + 1, index: -1 };
+      }
       case "settings.save": {
         if (a.rev !== "r" + s.rev) old();
         s.saves.push(a);
@@ -155,7 +175,7 @@ export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 
     switch (cmd) {
       case "hello":
         g.client = a.client;
-        return { app: "WallpaperChanger", name: "바탕화면 변경기", version: sets ? "6.11.0" : "6.10.1", protocol: 1, window: false, pid, menu: sets ? [{ cmd: "settings.get" }, ...CHANGES.map((c) => ({ cmd: c }))] : [] };
+        return { app: "WallpaperChanger", name: "바탕화면 변경기", version: sets ? "6.12.0" : "6.10.1", protocol: 1, window: false, pid, menu: sets ? [{ cmd: "settings.get" }, ...CHANGES.map((c) => ({ cmd: c }))] : [] };
       case "wallpaper.status":
         return status();
       case "wallpaper.next":
