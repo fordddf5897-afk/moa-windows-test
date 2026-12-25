@@ -1,0 +1,131 @@
+{
+  "_설명": "설명 패널이 쓰는 내장 사전. pattern은 경로(소문자, / 구분)에 맞춰 보는 와일드카드. risk: info | caution | danger",
+  "entries": [
+    {
+      "pattern": "*/onedrive*/*",
+      "title": "OneDrive 동기화 폴더",
+      "desc": "여기서 파일을 옮기면 OneDrive 클라우드와 다른 기기에서도 같이 사라져요.",
+      "risk": "caution"
+    },
+    {
+      "pattern": "*/dropbox/*",
+      "title": "Dropbox 동기화 폴더",
+      "desc": "여기서 파일을 옮기면 Dropbox 클라우드와 다른 기기에서도 같이 사라져요.",
+      "risk": "caution"
+    },
+    {
+      "pattern": "*/google drive/*",
+      "title": "Google 드라이브 동기화 폴더",
+      "desc": "여기서 파일을 옮기면 Google 드라이브와 다른 기기에서도 같이 사라져요.",
+      "risk": "caution"
+    },
+    {
+      "pattern": "*/appdata/roaming/renpy/*",
+      "title": "Ren'Py 게임 세이브",
+      "desc": "Ren'Py로 만든 게임의 세이브와 설정이 들어 있어요.",
+      "risk": "danger"
+    },
+    {
+      "pattern": "*/appdata/locallow/*",
+      "title": "Unity 게임 데이터",
+      "desc": "Unity로 만든 게임의 세이브·설정이 들어 있는 경우가 많아요.",
+      "risk": "danger"
+    },
+    {
+      "pattern": "*/my games/*",
+      "title": "게임 세이브 폴더",
+      "desc": "여러 게임이 세이브와 설정을 저장하는 곳이에요.",
+      "risk": "danger"
+    },
+    {
+      "pattern": "*/saved games/*",
+      "title": "게임 세이브 폴더",
+      "desc": "윈도우의 '저장된 게임' 폴더예요.",
+      "risk": "danger"
+    },
+    {
+      "pattern": "*/savedata/*",
+      "title": "세이브 폴더",
+      "desc": "게임 세이브로 자주 쓰이는 폴더 이름이에요.",
+      "risk": "danger"
+    },
+    {
+      "pattern": "*/steamapps/*",
+      "title": "Steam 게임 파일",
+      "desc": "Steam으로 설치한 게임 파일이에요. 지우면 게임이 실행되지 않을 수 있어요.",
+      "risk": "danger"
+    },
+    {
+      "pattern": "*/program files*/*",
+      "title": "프로그램 설치 폴더",
+      "desc": "설치된 프로그램의 파일이에요. 지우면 프로그램이 실행되지 않을 수 있어요.",
+      "risk": "danger"
+    },
+    {
+      "pattern": "?:/windows/*",
+      "title": "윈도우 시스템 폴더",
+      "desc": "윈도우가 쓰는 파일이에요. 건드리면 안 돼요.",
+      "risk": "danger"
+    },
+    {
+      "pattern": "*/appdata/*",
+      "title": "프로그램 데이터 (AppData)",
+      "desc": "프로그램이 설정·캐시·로그인 정보를 저장하는 곳이에요.",
+      "risk": "caution"
+    },
+    {
+      "pattern": "*/programdata/*",
+      "title": "프로그램 공용 데이터 (ProgramData)",
+      "desc": "여러 사용자가 함께 쓰는 프로그램 데이터예요.",
+      "risk": "caution"
+    },
+    {
+      "pattern": "*backup*",
+      "title": "백업으로 보이는 위치",
+      "desc": "경로에 'backup'이 들어 있어요. 일부러 만든 복사본일 수 있어요.",
+      "risk": "caution"
+    },
+    {
+      "pattern": "*백업*",
+      "title": "백업으로 보이는 위치",
+      "desc": "경로에 '백업'이 들어 있어요. 일부러 만든 복사본일 수 있어요.",
+      "risk": "caution"
+    },
+    {
+      "pattern": "*/downloads/*",
+      "title": "다운로드 폴더",
+      "desc": "인터넷에서 받은 파일이 쌓이는 곳이에요. 중복이 가장 많이 생기는 곳이에요.",
+      "risk": "info"
+    },
+    {
+      "pattern": "*/desktop/*",
+      "title": "바탕화면",
+      "desc": "바탕화면에 놓인 파일이에요.",
+      "risk": "info"
+    },
+    {
+      "pattern": "*/카카오톡 받은 파일/*",
+      "title": "카카오톡 받은 파일",
+      "desc": "카카오톡으로 받은 파일이 저장되는 곳이에요. 같은 파일을 여러 번 받으면 중복이 생겨요.",
+      "risk": "info"
+    },
+    {
+      "pattern": "*/telegram desktop/*",
+      "title": "텔레그램 받은 파일",
+      "desc": "텔레그램으로 받은 파일이 저장되는 곳이에요.",
+      "risk": "info"
+    },
+    {
+      "pattern": "*/pictures/screenshots/*",
+      "title": "스크린샷 폴더",
+      "desc": "윈도우 스크린샷이 저장되는 곳이에요.",
+      "risk": "info"
+    },
+    {
+      "pattern": "*/videos/captures/*",
+      "title": "게임 바 녹화 폴더",
+      "desc": "윈도우 게임 바(Win+G)로 녹화한 영상이 저장되는 곳이에요.",
+      "risk": "info"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+* -text
+# Bangju/ (방주): 옮겨 오기 전처럼 줄 끝을 git 설정(core.autocrlf)에 맡긴다
+Bangju/** !text

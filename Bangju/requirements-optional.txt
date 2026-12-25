@@ -1,0 +1,6 @@
+# Optional: HEIC (iPhone) photo support. Bangju runs without it.
+pillow-heif>=0.18
+# Optional: ffmpeg for video/audio conversion (about 40 MB). Bangju runs without it.
+imageio-ffmpeg>=0.5
+# Optional: psutil for the task manager page and PC health alerts (about 0.3 MB). Bangju runs without it.
+psutil>=7.0

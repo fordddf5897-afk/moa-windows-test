@@ -1,0 +1,51 @@
+name: 갤러리·음악 점검
+
+# 손으로만 돈다. '모아 윈도우 시험'이 만든 exe 를 받아서 tests/win/media.mjs 나 video.mjs 만 돌린다 (빌드 없이 3~5분).
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "exe 를 가져올 '모아 윈도우 시험' 번호"
+        required: true
+      script:
+        description: "돌릴 것 (media.mjs · video.mjs · dups.mjs · picks.mjs · unwrap.mjs · rules.mjs · games.mjs · wallpaper.mjs)"
+        default: media.mjs
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  media:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: exe 받기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.run }} -n Moa-Launcher-exe -D exe
+      - name: 방주 부품 (중복 찾기·사진 고르기·하위 폴더 풀기·자동 분류·게임 관리만)
+        if: inputs.script == 'dups.mjs' || inputs.script == 'picks.mjs' || inputs.script == 'unwrap.mjs' || inputs.script == 'rules.mjs' || inputs.script == 'games.mjs'
+        run: |
+          python -m venv Bangju\.venv
+          .\Bangju\.venv\Scripts\python.exe -m pip install -r Bangju\requirements.txt psutil
+      - name: 갤러리와 음악
+        env:
+          SCRIPT: ${{ inputs.script }}
+        run: ./tests/win/media.ps1 -Exe exe/moa-launcher.exe -Out moa-check -Script $env:SCRIPT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: media-check
+          path: moa-check
+          retention-days: 7

@@ -1,0 +1,13 @@
+# 방주 — 저장소에 올리지 않는 것
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.dist/
+*.build/
+*.onefile-build/
+# 사용자가 bin에 넣는 AI 부품(실행 파일·모델)은 올리지 않는다 (안내 글만)
+bin/*
+!bin/README_*.txt

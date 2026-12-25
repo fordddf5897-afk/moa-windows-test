@@ -1,0 +1,38 @@
+# 손으로만 돌리는 시험: 모아의 '일본어 환경으로 켜기' 명령줄이 진짜 로캘 리뮬레이터에서 통하는지.
+# 배포본을 내려받지 않고 공개 소스(LGPL-3.0)를 이 시험기에서만 만들어 쓴다. 우리 프로그램에는 넣지 않는다.
+name: 일본어 환경 점검
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: 로캘 리뮬레이터 소스로 만들기
+        shell: pwsh
+        run: |
+          git clone -q --depth 1 --branch v1.6.0 https://github.com/InWILL/Locale_Remulator lr
+          cd lr
+          nuget restore LocaleRemulator.sln
+          msbuild LRSubMenu\LRSubMenus.csproj /p:Configuration=Release /p:Platform=AnyCPU /v:m
+          msbuild LocaleRemulator.sln /p:Configuration=Release /p:Platform=x86 /t:LRHook /v:m
+          msbuild LocaleRemulator.sln /p:Configuration=Release /p:Platform=x64 /t:LRHook /v:m
+          msbuild LocaleRemulator.sln /p:Configuration=Release /p:Platform=x64 /t:LRProc /v:m
+          New-Item -ItemType Directory -Force ..\tool | Out-Null
+          Get-ChildItem -Recurse -Include LRProc.exe,LRHookx32.dll,LRHookx64.dll,LRSubMenus.dll,SharpShell.dll | Where-Object { $_.FullName -notmatch '\\obj\\' } | ForEach-Object { Write-Host $_.FullName $_.Length; Copy-Item $_.FullName ..\tool -Force }
+      - name: 시험 프로그램 만들기
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VS=%%i
+          mkdir work
+          setlocal
+          call "%VS%\VC\Auxiliary\Build\vcvars32.bat"
+          cl /nologo /utf-8 /MT /Fe:work\probe32.exe /Fo:work\ tests\locale\probe.c
+          endlocal
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /utf-8 /MT /Fe:work\probe64.exe /Fo:work\ tests\locale\probe.c
+      - name: 켜 보기
+        shell: pwsh
+        run: tests/locale/run.ps1 -Tool "$PWD\tool\LRProc.exe" -Work "$PWD\work"

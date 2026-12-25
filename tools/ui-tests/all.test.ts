@@ -1,0 +1,14 @@
+import "./media.test";
+import "./convert.test";
+import "./dups.test";
+import "./junk.test";
+import "./tasks.test";
+import "./programs.test";
+import "./finder.test";
+import "./plays.test";
+import "./video.test";
+import "./photo-pick.test";
+import "./unwrap.test";
+import "./rules.test";
+import "./game-manage.test";
+import "./wallpaper.test";

@@ -1,0 +1,185 @@
+name: 모아 윈도우 시험
+
+# 올릴 때(main)와 Actions 탭에서 손으로만 돈다. 정해진 시간에 도는 것은 없음.
+# 문서(.md, docs/)만 바꾼 커밋은 안 돈다 (윈도우는 무료 몫에서 2배로 셈).
+# 방주(Bangju/)와 그 시험 설정만 바꾼 커밋도 안 돈다 — 그건 '방주 윈도우 시험'이 돈다.
+# 단, 방주 계산대(Bangju/bangju/engine/)가 바뀌면 '7. 방주와 같이 시험' 때문에 이것도 돈다.
+# 사용자 요청(12-19): 작업 중 커밋은 [skip ci], 단계가 끝날 때만 올려서 돌린다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**'
+      - '!**.md'
+      - '!docs/**'
+      - '!Bangju/**'
+      - 'Bangju/bangju/engine/**'
+      - '!.github/workflows/bangju-*.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: win-test-${{ github.ref }}
+  cancel-in-progress: true
+
+# 읽기만: 코드 받기와 이 저장소의 지난 시험 묶음(예전 exe) 받기
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TERM_COLOR: never
+      MOA_OUT: ${{ github.workspace }}\moa-check
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Rust 1.97.0 (사용자 exe 를 만든 판과 같게)
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --no-self-update
+          rustup default 1.97.0
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+
+      - name: 화면 부품 설치
+        run: npm ci
+
+      - name: 화면 빌드 (TypeScript 검사)
+        run: npm run build
+
+      - name: 화면 쪽 계산 시험 (플레이 기록·압축 보관 추천)
+        run: npm test
+
+      # 0.2.0 '7. 방주와 같이 시험': 사용자 PC 처럼 방주 폴더에 .venv 를 만든다 (run.bat 이 하는 것과 같은 부품)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+          cache: pip
+          cache-dependency-path: Bangju/requirements.txt
+
+      - name: 방주 부품 (같이 시험용 Bangju\.venv)
+        run: |
+          python -m venv Bangju\.venv
+          .\Bangju\.venv\Scripts\python.exe -m pip install --upgrade pip
+          .\Bangju\.venv\Scripts\python.exe -m pip install -r Bangju\requirements.txt
+          .\Bangju\.venv\Scripts\python.exe -m pip install "psutil>=7.0"
+
+      - name: 시험 (단위 시험 + 진짜 윈도우 확인 + 방주와 같이)
+        id: tests
+        continue-on-error: true
+        working-directory: src-tauri
+        env:
+          MOA_TEST_BANGJU_DIR: ${{ github.workspace }}\Bangju
+        run: cargo test -- --include-ignored
+
+      - name: exe 빌드
+        id: build
+        run: npx tauri build --no-bundle
+
+      - name: exe 켜 보기
+        id: smoke
+        continue-on-error: true
+        run: ./tests/win/smoke.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT
+
+      - name: 단축키로 열 때 한 번만 나타나는지
+        id: open
+        continue-on-error: true
+        run: ./tests/win/open-once.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT
+
+      - name: 게임 표지와 Delete 키 (진짜 exe)
+        id: cover
+        continue-on-error: true
+        run: ./tests/win/cover.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT
+
+      - name: 갤러리와 음악 (진짜 exe, 지어낸 사진·소리)
+        id: media
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT
+
+      - name: 영상과 드라이브 전체 (진짜 exe, 지어낸 영상)
+        id: video
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script video.mjs
+
+      - name: 중복 찾기 (진짜 exe + 진짜 방주, 지어낸 사진·영상)
+        id: dups
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script dups.mjs
+
+      - name: 사진 고르기 (진짜 exe + 진짜 방주, 지어낸 사진)
+        id: picks
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script picks.mjs
+
+      - name: 하위 폴더 풀기 (진짜 exe + 진짜 방주, 지어낸 폴더)
+        id: unwrap
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script unwrap.mjs
+
+      - name: 자동 분류 (진짜 exe + 진짜 방주, 지어낸 파일)
+        id: rules
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script rules.mjs
+
+      - name: 게임 관리 (진짜 exe + 진짜 방주, 지어낸 게임)
+        id: games
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script games.mjs
+
+      - name: 바탕화면 (진짜 exe + 가짜 바탕화면 변경기)
+        id: wallpaper
+        continue-on-error: true
+        run: ./tests/win/media.ps1 -Exe src-tauri/target/release/moa-launcher.exe -Out $env:MOA_OUT -Script wallpaper.mjs
+
+      - name: 결과 요약
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force $env:MOA_OUT | Out-Null
+          $head = @(
+            "# Moa Launcher 윈도우 시험",
+            "",
+            "- 커밋 ``$("${{ github.sha }}".Substring(0,7))`` · $(rustc --version)",
+            "- 단위 시험+윈도우 확인: **${{ steps.tests.outcome }}** · exe 빌드: **${{ steps.build.outcome }}** · 켜 보기: **${{ steps.smoke.outcome }}** · 한 번만 열림: **${{ steps.open.outcome }}** · 표지: **${{ steps.cover.outcome }}** · 갤러리·음악: **${{ steps.media.outcome }}** · 영상: **${{ steps.video.outcome }}** · 중복 찾기: **${{ steps.dups.outcome }}** · 사진 고르기: **${{ steps.picks.outcome }}** · 하위 폴더 풀기: **${{ steps.unwrap.outcome }}** · 자동 분류: **${{ steps.rules.outcome }}** · 게임 관리: **${{ steps.games.outcome }}** · 바탕화면: **${{ steps.wallpaper.outcome }}**",
+            ""
+          ) -join "`n"
+          Set-Content (Join-Path $env:MOA_OUT '0-head.md') $head -Encoding utf8
+          Get-ChildItem $env:MOA_OUT -Filter *.md | Sort-Object Name |
+            ForEach-Object { Get-Content $_.FullName -Raw -Encoding utf8 } |
+            Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: 결과 묶음 올리기 (7일)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moa-check
+          path: moa-check
+          retention-days: 7
+
+      - name: exe 올리기 (7일)
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moa-Launcher-exe
+          path: src-tauri/target/release/moa-launcher.exe
+          retention-days: 7
+
+      - name: 실패가 있으면 빨간불
+        if: steps.tests.outcome == 'failure' || steps.smoke.outcome == 'failure' || steps.open.outcome == 'failure' || steps.cover.outcome == 'failure' || steps.media.outcome == 'failure' || steps.video.outcome == 'failure' || steps.dups.outcome == 'failure' || steps.picks.outcome == 'failure' || steps.unwrap.outcome == 'failure' || steps.rules.outcome == 'failure' || steps.games.outcome == 'failure' || steps.wallpaper.outcome == 'failure'
+        run: |
+          Write-Host "단위 시험: ${{ steps.tests.outcome }} · 켜 보기: ${{ steps.smoke.outcome }} · 한 번만 열림: ${{ steps.open.outcome }} · 표지: ${{ steps.cover.outcome }} · 갤러리·음악: ${{ steps.media.outcome }} · 영상: ${{ steps.video.outcome }} · 중복 찾기: ${{ steps.dups.outcome }} · 사진 고르기: ${{ steps.picks.outcome }} · 하위 폴더 풀기: ${{ steps.unwrap.outcome }} · 자동 분류: ${{ steps.rules.outcome }} · 게임 관리: ${{ steps.games.outcome }} · 바탕화면: ${{ steps.wallpaper.outcome }}"
+          exit 1

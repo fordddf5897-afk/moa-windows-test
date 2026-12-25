@@ -1,0 +1,53 @@
+# 손으로만 돌리는 '윈도우 점검': 진짜 윈도우 화면(글꼴·모양)으로 모든 화면을 그려 잘린 글·가로 스크롤을 찾고
+# 화면 사진을 남기며, 시험기의 실제 레지스트리·휴지통·설치 목록·Program Files로 읽기 기능을 돌려 본다.
+# 결과: 실행 요약(Summary)과 '점검 결과' 묶음(report.md + screens/*.png).
+# 2026-12-19: 방주 저장소에서 이 저장소의 Bangju/ 로 옮겨 옴.
+name: 방주 윈도우 점검
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "이것만 (예: A1,B4b — 비우면 전부)"
+        required: false
+        default: ""
+
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: Bangju
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+          cache: pip
+          cache-dependency-path: |
+            Bangju/requirements.txt
+            Bangju/requirements-optional.txt
+      - name: 부품 설치
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          foreach ($line in Get-Content requirements-optional.txt) {
+            $p = $line.Split('#')[0].Trim()
+            if ($p) { python -m pip install --only-binary=:all: $p; if ($LASTEXITCODE) { Write-Host "건너뜀: $p" } }
+          }
+          choco install ffmpeg everything --no-progress -y
+          exit 0
+      - name: 점검
+        env:
+          AUDIT_ONLY: ${{ inputs.only }}
+        run: python tests/win/audit.py "${{ runner.temp }}\audit"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 점검 결과
+          path: ${{ runner.temp }}\audit
+          retention-days: 7

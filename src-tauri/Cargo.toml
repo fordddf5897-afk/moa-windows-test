@@ -1,0 +1,59 @@
+[package]
+name = "moa-launcher"
+version = "0.24.0"
+description = "Moa Launcher - smartphone-style program launcher for Windows"
+edition = "2021"
+publish = false
+
+[lib]
+name = "moa_launcher_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon", "protocol-asset"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+notify = "8"
+walkdir = "2"
+dirs = "6"
+png = "0.17"
+# 0.17.0 갤러리 · 음악 (mediainfo.rs, media.rs): song tags, old Korean/Japanese tags, small pictures
+lofty = "0.26"
+encoding_rs = "0.8"
+jpeg-encoder = "0.7"
+tauri-plugin-window-state = "2"
+# 방주 · 바탕화면 변경기 links (link.rs): named-pipe client, line reader, oneshot replies
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt", "macros"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_Graphics_Gdi",
+  "Win32_Storage_FileSystem",
+  # 0.4.0: which games are running (process list, read-only)
+  "Win32_System_ProcessStatus",
+  "Win32_System_Threading",
+  # 0.18.0: ffmpeg ends together with Moa
+  "Win32_System_JobObjects",
+  "Win32_Security",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+# "unwind" (the default) since 0.17.0: a broken photo or song must not close the whole program
+strip = true

@@ -1,0 +1,65 @@
+# 방주(Bangju/)를 바꿔 올릴 때마다 진짜 윈도우에서 시험을 돌린다 (사용자 PC와 같은 Python 3.15).
+# 비공개 저장소는 계정의 매달 무료 몫에서 쓰고, 카드가 없으면 몫을 다 쓰면 멈춘다(요금 없음).
+# 2026-12-19: 방주 저장소에서 이 저장소의 Bangju/ 로 옮겨 옴. 모아(맨 위 폴더)만 바꾼 커밋에서는 안 돈다.
+name: 방주 윈도우 시험
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Bangju/**'
+      - '!Bangju/**.md'
+      - '.github/workflows/bangju-test.yml'
+  workflow_dispatch:  # Actions 탭에서 손으로도
+    inputs:
+      everything_only:
+        description: '진짜 Everything 시험만 (짧게)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: bangju-test-${{ github.ref }}
+  cancel-in-progress: true  # 연달아 올리면 앞의 것은 멈춘다 (몫 아끼기)
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Bangju
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+          cache: pip
+          cache-dependency-path: |
+            Bangju/requirements.txt
+            Bangju/requirements-optional.txt
+      - name: 부품 설치
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+          foreach ($line in Get-Content requirements-optional.txt) {
+            $p = $line.Split('#')[0].Trim()
+            if ($p) { python -m pip install --only-binary=:all: $p; if ($LASTEXITCODE) { Write-Host "건너뜀: $p" } }
+          }
+          exit 0
+      - name: ffmpeg (영상·소리 시험용)
+        if: ${{ !inputs.everything_only }}
+        run: choco install ffmpeg --no-progress -y; exit 0
+      - name: 시험
+        if: ${{ !inputs.everything_only }}
+        # 윈도우의 기본 임시 폴더는 AppData 아래라서, 방주가 'AppData 안 파일 = 주의'로 보는 것과 겹친다 → 다른 곳에서
+        run: python -m pytest -q -ra --maxfail=30 --basetemp="${{ runner.temp }}\pt" tests
+      - name: 진짜 Everything 으로 파일 찾기
+        # 1.12.0: 시험기에만 깐다. 다른 시험 도중에 켜지지 않게 맨 끝에 따로
+        run: |
+          choco install everything --no-progress -y
+          python -m pytest -q -ra -s --basetemp="${{ runner.temp }}\pt2" tests/win/test_real_everything.py
+          exit $LASTEXITCODE
