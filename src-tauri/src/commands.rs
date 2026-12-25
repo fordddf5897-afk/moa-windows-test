@@ -621,8 +621,8 @@ const WALLPAPER_START: std::time::Duration = std::time::Duration::from_secs(40);
 pub fn start_wallpaper(app: &AppHandle) {
     let hub = app.state::<AppState>().wallpaper.clone();
     let a = app.clone();
-    hub.on_change(move || {
-        let _ = a.emit(EVENT_WALLPAPER, ());
+    hub.on_change(move |what| {
+        let _ = a.emit(EVENT_WALLPAPER, what); // "status" | "settings"
     });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -679,6 +679,7 @@ pub async fn wallpaper_state(app: AppHandle, start: bool) -> WallpaperState {
         dir,
         error,
         resting: hub.resting(),
+        can_set: hub.can_set(),
         status,
     }
 }
@@ -690,10 +691,10 @@ fn start_wallpaper_exe(exe: &Path, dir: &str) -> CmdResult {
     shell::shell_execute(&exe.to_string_lossy(), None, Some(dir), "open")
 }
 
-/// 이전 · 다음 · 즐겨찾기 · 다시 안 보기 · 프로필 · its own windows.
+/// 이전 · 다음 · 즐겨찾기 · 다시 안 보기 · 프로필 · 설정 (0.25.0) · its own windows.
 #[tauri::command]
 pub async fn wallpaper_order(app: AppHandle, cmd: String, args: Option<serde_json::Value>) -> CmdResult<serde_json::Value> {
-    if cmd.starts_with("window.") {
+    if cmd.starts_with("window.") || cmd == "file.open" {
         shell::allow_foreground(); // let its window come to the front
     }
     let hub = app.state::<AppState>().wallpaper.clone();

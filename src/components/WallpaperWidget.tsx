@@ -79,9 +79,6 @@ export function WallpaperWidget({ api, shown, onOpen, onToast, onRemove }: Props
           <button className="icon-btn" title="모든 모니터 이전 화면" onClick={() => void w.turn("prev", null)}>
             <PrevIcon />
           </button>
-          <button className="icon-btn" title="모든 모니터 다음 화면" onClick={() => void w.turn("next", null)}>
-            <NextIcon />
-          </button>
           {paused ? (
             <button className="icon-btn active" title="다시 시작" onClick={() => void w.resume(null)}>
               <PlayIcon />
@@ -91,6 +88,9 @@ export function WallpaperWidget({ api, shown, onOpen, onToast, onRemove }: Props
               <PauseIcon />
             </button>
           )}
+          <button className="icon-btn" title="모든 모니터 다음 화면" onClick={() => void w.turn("next", null)}>
+            <NextIcon />
+          </button>
         </div>
       </div>
       {more}

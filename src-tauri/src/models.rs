@@ -217,6 +217,10 @@ pub struct Settings {
     pub wallpaper_home: bool,
     /// 0.24.0: the wallpaper rests while a game started from Moa runs.
     pub wallpaper_rest: bool,
+    /// 0.25.0: order of the tabs and the ones not shown ("home", "games", "cat:<name>", …). Empty = as shipped;
+    /// names that no longer exist are skipped by the window (src/lib/tabs.ts).
+    pub tab_order: Vec<String>,
+    pub tabs_hidden: Vec<String>,
 }
 
 impl Default for Settings {
@@ -260,6 +264,8 @@ impl Default for Settings {
             wallpaper_dir: r"C:\AI\WallpaperChanger".into(),
             wallpaper_home: true,
             wallpaper_rest: true,
+            tab_order: Vec::new(),
+            tabs_hidden: Vec::new(),
         }
     }
 }
@@ -430,6 +436,8 @@ pub struct WallpaperState {
     pub error: Option<String>,
     /// Moa has stopped it for a game right now.
     pub resting: bool,
+    /// 0.25.0: its settings can be read and saved from Moa (6.11.0+).
+    pub can_set: bool,
     /// Its `wallpaper.status` answer + `imageTime` · `favorite` per monitor.
     pub status: Option<serde_json::Value>,
 }

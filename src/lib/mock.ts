@@ -210,6 +210,8 @@ export function createMockApi(): Api {
     wallpaperDir: "C:\\AI\\WallpaperChanger",
     wallpaperHome: true,
     wallpaperRest: true,
+    tabOrder: [],
+    tabsHidden: [],
   };
   const listeners = new Set<Listener>();
   const emit = () => listeners.forEach((l) => l());

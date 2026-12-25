@@ -7,7 +7,7 @@ import type { WallHold, WallMonitor, WallpaperState, WallStatus } from "../../sr
 const now = new Date("2026-12-25T15:00:00");
 const mon = (index: number, x: Partial<WallMonitor> = {}): WallMonitor => ({ index, id: "M" + index, width: 2560, height: 1440, nextChange: null, held: null, photos: [], ...x });
 const hold = (by: string, kind: "pause" | "dnd", until: string | null = null, monitor: number | null = null): WallHold => ({ by, kind, until, monitor });
-const state = (s: Partial<WallStatus>, resting = false): WallpaperState => ({ connected: true, version: "6.10.1", dir: "", installed: true, error: null, resting, status: { paused: false, pausedUntil: null, dnd: false, profile: "", busy: false, nextChange: null, monitors: [], holds: [], ...s } });
+const state = (s: Partial<WallStatus>, resting = false): WallpaperState => ({ connected: true, version: "6.11.0", dir: "", installed: true, error: null, resting, canSet: true, status: { paused: false, pausedUntil: null, dnd: false, profile: "", busy: false, nextChange: null, monitors: [], holds: [], ...s } });
 
 test("시각과 남은 시간", () => {
   assert.equal(clock("2026-12-25T15:30:00", now), "15:30");

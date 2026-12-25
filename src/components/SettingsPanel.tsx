@@ -4,6 +4,7 @@ import type { Api } from "../lib/api";
 import { errorText } from "../lib/api";
 import type { AppInfo, AppView, LocaleTools, PlaySummary, Settings } from "../lib/types";
 import { deleteRow } from "../lib/deleteKey";
+import { canHide, stepTab, tabName } from "../lib/tabs";
 import { ConfirmDialog, type ConfirmState } from "./ConfirmDialog";
 import { CloseIcon, DownIcon, EditIcon, FolderIcon, PlusIcon, TrashIcon, UpIcon } from "./Icons";
 
@@ -17,6 +18,10 @@ interface Props {
   onToast: (msg: string) => void;
   onAddFolder: (path: string, isGame: boolean) => void;
   onRenameCategory: (name: string) => void;
+  /** 0.25.0: 모든 탭 (정한 순서대로, 숨긴 것도) */
+  tabs: string[];
+  hiddenTabs: string[];
+  onTabs: (order: string[], hidden: string[]) => void;
 }
 
 const ACCENTS = ["#7c6cff", "#4c8dff", "#10b981", "#f59e0b", "#ef4444", "#ec4899", "#06b6d4", "#a3a3a3"];
@@ -72,9 +77,9 @@ function HotkeyInput({ value, onCommit }: { value: string; onCommit: (v: string)
   );
 }
 
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ checked, disabled, label, onChange }: { checked: boolean; disabled?: boolean; label?: string; onChange: (v: boolean) => void }) {
   return (
-    <button role="switch" aria-checked={checked} className={"toggle" + (checked ? " on" : "")} onClick={() => onChange(!checked)}>
+    <button role="switch" aria-checked={checked} aria-label={label} disabled={disabled} className={"toggle" + (checked ? " on" : "")} onClick={() => onChange(!checked)}>
       <span />
     </button>
   );
@@ -92,7 +97,7 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
   );
 }
 
-export function SettingsPanel({ api, settings, categories, hiddenApps, onChange, onClose, onToast, onAddFolder, onRenameCategory }: Props) {
+export function SettingsPanel({ api, settings, categories, hiddenApps, onChange, onClose, onToast, onAddFolder, onRenameCategory, tabs, hiddenTabs, onTabs }: Props) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => {
     api.appInfo().then(setInfo).catch(() => {});
@@ -144,14 +149,6 @@ export function SettingsPanel({ api, settings, categories, hiddenApps, onChange,
     setAsk({ title: "폴더 빼기", lines: [`'${path}'을(를) 이 목록에서 뺄까요?`, "폴더와 안의 파일은 그대로예요. 이미 추가한 프로그램도 남아요."], confirmText: "빼기", onConfirm: () => void removeFolder(path) });
   const askCategory = (c: string) =>
     setAsk({ title: "카테고리 지우기", lines: [`'${c}' 카테고리를 지울까요?`, "안에 있던 앱은 그대로예요."], confirmText: "지우기", onConfirm: () => void api.deleteCategory(c) });
-
-  const moveCategory = (i: number, d: number) => {
-    const next = [...categories];
-    const j = i + d;
-    if (j < 0 || j >= next.length) return;
-    [next[i], next[j]] = [next[j], next[i]];
-    api.reorderCategories(next);
-  };
 
   return (
     <div className="settings-backdrop" onMouseDown={onClose}>
@@ -255,17 +252,25 @@ export function SettingsPanel({ api, settings, categories, hiddenApps, onChange,
           </section>
 
           <section>
-            <h4>카테고리</h4>
-            {categories.length === 0 && <p className="muted">탭 줄의 + 버튼으로 카테고리를 만들 수 있어요.</p>}
-            {categories.map((c, i) => (
-              <div key={c} className="cat-row" {...deleteRow(() => askCategory(c))}>
-                <span>{c}</span>
-                <button className="icon-btn" disabled={i === 0} onClick={() => moveCategory(i, -1)} title="위로"><UpIcon width={16} height={16} /></button>
-                <button className="icon-btn" disabled={i === categories.length - 1} onClick={() => moveCategory(i, 1)} title="아래로"><DownIcon width={16} height={16} /></button>
-                <button className="icon-btn" onClick={() => onRenameCategory(c)} title="이름 바꾸기"><EditIcon width={16} height={16} /></button>
-                <button className="icon-btn danger" onClick={() => api.deleteCategory(c)} title="삭제 (앱은 지워지지 않아요) · Delete 키"><TrashIcon width={16} height={16} /></button>
-              </div>
-            ))}
+            <h4>탭</h4>
+            <p className="muted">탭 줄에서 드래그해도 순서가 바뀌어요. Ctrl을 누르고 있으면 번호가 보이고, Ctrl+1~9나 Ctrl+Tab으로 옮겨 가요.</p>
+            {tabs.map((t, i) => {
+              const c = t.startsWith("cat:") ? t.slice(4) : "";
+              const off = hiddenTabs.includes(t);
+              return (
+                <div key={t} className={"cat-row" + (off ? " off" : "")} {...(c ? deleteRow(() => askCategory(c)) : {})}>
+                  <span>{tabName(t)}{c && <span className="cat-kind">카테고리</span>}</span>
+                  {c && <button className="icon-btn" onClick={() => onRenameCategory(c)} title="이름 바꾸기"><EditIcon width={16} height={16} /></button>}
+                  {c && <button className="icon-btn danger" onClick={() => api.deleteCategory(c)} title="삭제 (앱은 지워지지 않아요) · Delete 키"><TrashIcon width={16} height={16} /></button>}
+                  <button className="icon-btn" disabled={i === 0} onClick={() => onTabs(stepTab(tabs, t, -1), hiddenTabs)} title="위로"><UpIcon width={16} height={16} /></button>
+                  <button className="icon-btn" disabled={i === tabs.length - 1} onClick={() => onTabs(stepTab(tabs, t, 1), hiddenTabs)} title="아래로"><DownIcon width={16} height={16} /></button>
+                  <div className="cat-show" title={canHide(t) ? "탭 줄에 보이기" : "홈은 늘 보여요"}>
+                    <Toggle label={`${tabName(t)} 탭 보이기`} checked={!off} disabled={!canHide(t)} onChange={(on) => onTabs(tabs, on ? hiddenTabs.filter((x) => x !== t) : [...hiddenTabs, t])} />
+                  </div>
+                </div>
+              );
+            })}
+            {categories.length === 0 && <p className="muted">탭 줄의 + 버튼으로 카테고리 탭을 만들 수 있어요.</p>}
           </section>
 
           <section>

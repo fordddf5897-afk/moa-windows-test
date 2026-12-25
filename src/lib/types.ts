@@ -100,6 +100,9 @@ export interface Settings {
   wallpaperHome: boolean;
   /** 0.24.0: 모아에서 켠 게임을 하는 동안 바탕화면 쉬기 */
   wallpaperRest: boolean;
+  /** 0.25.0: 탭 순서와 숨긴 탭 ("home" · "games" · "cat:이름" …). 비어 있으면 처음 그대로 (lib/tabs.ts) */
+  tabOrder: string[];
+  tabsHidden: string[];
 }
 
 // ---- 0.24.0 바탕화면 변경기 (src-tauri/src/wallpaper.rs, 답의 모양은 그 프로그램의 wallpaper.status) ----
@@ -151,9 +154,101 @@ export interface WallpaperState {
   error: string | null;
   /** 모아가 게임 때문에 쉬게 해 둔 중 */
   resting: boolean;
+  /** 0.25.0: 설정을 모아에서 고칠 수 있는지 (바탕화면 변경기 6.11.0부터) */
+  canSet: boolean;
   status: WallStatus | null;
 }
-export type WallOrder = "wallpaper.next" | "wallpaper.prev" | "photo.favorite" | "photo.hide" | "profile.list" | "profile.apply" | "window.settings" | "window.player";
+export type WallOrder =
+  | "wallpaper.next"
+  | "wallpaper.prev"
+  | "photo.favorite"
+  | "photo.hide"
+  | "profile.list"
+  | "profile.apply"
+  | "window.settings"
+  | "window.player"
+  | WallSetOrder;
+
+// ---- 0.25.0 바탕화면 변경기의 설정 (그 프로그램의 settings.get, SettingsJson.cs) ----
+export type WallSetOrder = "settings.get" | "settings.save" | "settings.preview" | "settings.probe" | "profile.save" | "profile.rename" | "profile.delete" | "plan.save" | "hidden.clear" | "file.open";
+export interface WallSetMonitor {
+  id: string;
+  index: number;
+  name: string;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  source: string;
+  folder: string;
+  url: string;
+  orientation: string;
+  order: string;
+  layout: string;
+  /** 0 = 자동 */
+  tileCount: number;
+  tileGap: number;
+  fit: string;
+  /** "Center" 같은 이름이나 "30,70" (가로·세로 %) */
+  focus: string;
+  /** "Blur" 나 "#RRGGBB" */
+  background: string;
+  animate: boolean;
+  sound: boolean;
+  /** 이 모니터만의 간격 (초). 0 = 같이 쓰는 간격 */
+  ownInterval: number;
+}
+export interface WallSettings {
+  interval: number;
+  sameForAll: boolean;
+  align: boolean;
+  bangju: boolean;
+  autoStart: boolean;
+  resume: boolean;
+  resumeHold: boolean;
+  gpu: boolean;
+  gpuVideo: boolean;
+  gameOne: boolean;
+  monitors: WallSetMonitor[];
+}
+export interface WallProfile {
+  name: string;
+  interval: string;
+  saved: string;
+  current: boolean;
+  /** 이 프로필을 쓰는 예약 수 */
+  plans: number;
+}
+export interface WallRule {
+  /** 월 1 · 화 2 · 수 4 · 목 8 · 금 16 · 토 32 · 일 64 */
+  days: number;
+  /** 하루 중 몇 분째 (0~1439) */
+  minute: number;
+  profile: string;
+  on: boolean;
+}
+export interface WallSetState {
+  /** 이 설정을 읽은 때의 지문. 저장할 때 돌려준다 */
+  rev: string;
+  /** 원래 설정 창이 열려 있는지 */
+  open: boolean;
+  settings: WallSettings;
+  /** 이 PC에서 영상을 쓸 수 있는지 */
+  video: boolean;
+  favorites: number;
+  hidden: number;
+  profiles: WallProfile[];
+  plan: { rev: string; failed: boolean; on: boolean; rules: WallRule[]; next?: string; nextProfile?: string };
+  /** 저장한 뒤 알려 줄 말 (자동 실행을 등록하지 못했을 때 등) */
+  note?: string;
+}
+export interface WallShot {
+  /** JPEG (base64). 없으면 message */
+  image?: string;
+  photo: string;
+  tiles: number;
+  message?: string;
+}
 
 // ---- 0.17.0 갤러리 · 음악 (src-tauri/src/mediainfo.rs) ----
 export type GalleryGroup = "month" | "folder" | "kind" | "";

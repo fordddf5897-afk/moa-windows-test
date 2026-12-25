@@ -8,6 +8,7 @@ import { DELETE_KEY, textFirst } from "./lib/deleteKey";
 import { dropTarget } from "./lib/dropTarget";
 import { player } from "./lib/player";
 import { useSideButtons } from "./lib/stops";
+import { BASE_TABS, canHide, orderTabs, renamedTab, shownTabs, tabKey, tabName } from "./lib/tabs";
 import { videoPlayer } from "./lib/videoPlayer";
 import { allPlays, fmtPlay, indexPlays, keysOf, MARK_LABEL, markOf, playsOf, secsOf } from "./lib/plays";
 import { AppGrid, type TileDeco } from "./components/AppGrid";
@@ -40,6 +41,7 @@ import { QuickPanel } from "./components/QuickPanel";
 import { SortBar, sortChoice } from "./components/SortBar";
 import { ViewBar } from "./components/ViewBar";
 import { RemoveDialog, type RemoveStart } from "./components/RemoveDialog";
+import { TabBar } from "./components/TabBar";
 import { UnsureDialog } from "./components/UnsureDialog";
 import { WallpaperView } from "./components/WallpaperView";
 import { WallpaperWidget } from "./components/WallpaperWidget";
@@ -49,7 +51,6 @@ import {
   GearIcon,
   MaximizeIcon,
   PinIcon,
-  PlusIcon,
   QuickIcon,
   RefreshIcon,
   RestoreIcon,
@@ -74,8 +75,12 @@ interface MenuState {
   x: number;
   y: number;
   app?: AppView;
-  category?: string;
+  /** 0.25.0: 탭 줄의 메뉴 ("" = 빈 곳) */
+  tab?: Tab;
 }
+
+/** 위에 메뉴·창·설정·크게 보기·영상이 떠 있거나 드래그로 고르는 중이면 탭을 옮기지 않는다 */
+const covered = () => !!document.querySelector(".modal-backdrop, .menu-backdrop, .settings-backdrop, .pv, .vp, body.picking");
 
 /** 0.23.0: 방주 [게임 관리]에서 고른 게임이 모아 목록에 없을 때 (숨겼거나 아직 안 들어온 것) 창에 넘길 임시 줄. 켜기·숨기기는 안 된다 */
 const strangerApp = (g: BangjuGame): AppView => ({
@@ -582,7 +587,28 @@ export default function App() {
 
   // 플레이 기록을 보는 동안에는 타일이 없다 (화살표·Enter·Delete 가 안 보이는 게임에 듣지 않게)
   const navList = query.trim() ? results : tab === "games" && playView ? [] : tabApps(tab);
-  const tabs: Tab[] = ["home", "all", "games", "gallery", "video", "music", "wallpaper", "bangju", ...categories.map((c) => "cat:" + c)];
+  // 0.25.0: 정한 순서대로, 숨긴 탭은 빼고 (lib/tabs.ts)
+  const allTabs = orderTabs([...BASE_TABS, ...categories.map((c) => "cat:" + c)], settings?.tabOrder ?? []);
+  const hiddenTabs = allTabs.filter((t) => canHide(t) && settings?.tabsHidden.includes(t));
+  const tabs: Tab[] = shownTabs(allTabs, hiddenTabs, tab);
+  /** 탭 순서·숨김 저장. 카테고리끼리의 순서는 메뉴에도 쓰이니 같이 맞춘다 */
+  const saveTabs = async (order: string[], hidden = hiddenTabs) => {
+    await savePatch({ tabOrder: order, tabsHidden: hidden });
+    const cats = order.filter((t) => t.startsWith("cat:")).map((t) => t.slice(4));
+    if (cats.join("\n") !== categories.join("\n")) await api?.reorderCategories(cats);
+  };
+  const hideTab = async (t: Tab, hide = true) => {
+    await saveTabs(allTabs, hide ? [...hiddenTabs, t] : hiddenTabs.filter((x) => x !== t));
+    if (!hide) setTab(t);
+    else {
+      if (t === tab) setTab("home"); // 숨긴 탭에 머물면 줄 끝에 다시 보인다
+      showToast(`'${tabName(t)}' 탭을 숨겼어요. 탭 줄을 오른쪽 클릭하거나 설정 → 탭에서 다시 볼 수 있어요`, 5000);
+    }
+  };
+  const goTab = (t: Tab) => {
+    if (t === "games" && tab === "games") setPlayView(false); // 플레이 기록을 보다가 탭을 또 누르면 게임 목록으로
+    setTab(t);
+  };
 
   useEffect(() => {
     if (!query.trim()) setFilesOpen(false);
@@ -713,6 +739,8 @@ export default function App() {
       initial: name,
       onConfirm: async (v) => {
         await api?.renameCategory(name, v);
+        const to = v.trim();
+        if (settings && [...settings.tabOrder, ...settings.tabsHidden].includes("cat:" + name)) await savePatch({ tabOrder: renamedTab(settings.tabOrder, name, to), tabsHidden: renamedTab(settings.tabsHidden, name, to) });
         await reloadNow();
         if (tab === "cat:" + name) setTab("cat:" + v.trim());
       },
@@ -825,10 +853,19 @@ export default function App() {
     void api.rescan().catch(() => {});
   };
 
-  const categoryMenu = (c: string): MenuItem[] => [
-    { label: "이름 바꾸기…", onClick: () => renameCategory(c) },
-    { label: "카테고리 삭제", danger: true, deleteKey: true, onClick: () => call(() => api!.deleteCategory(c), `'${c}' 카테고리를 지웠어요 (앱은 그대로예요)`) },
-  ];
+  /** 탭 줄의 오른쪽 클릭. t 가 비어 있으면 빈 곳 */
+  const tabMenu = (t: Tab): MenuItem[] => {
+    const c = t.startsWith("cat:") ? t.slice(4) : "";
+    const items: MenuItem[] = [];
+    if (c) items.push({ label: "이름 바꾸기…", onClick: () => renameCategory(c) });
+    if (t && canHide(t)) items.push({ label: "이 탭 숨기기", onClick: () => void call(() => hideTab(t)) });
+    if (hiddenTabs.length) items.push({ label: "숨긴 탭 보이기", children: hiddenTabs.map((h) => ({ label: tabName(h), onClick: () => void call(() => hideTab(h, false)) })) });
+    if (settings?.tabOrder.length) items.push({ label: "탭 순서 처음대로", onClick: () => void call(() => savePatch({ tabOrder: [] }), "탭 순서를 처음대로 했어요") });
+    if (!t) items.push({ label: "새 카테고리…", onClick: () => newCategory() });
+    items.push({ label: "탭 설정…", separatorBefore: true, onClick: () => setShowSettings(true) });
+    if (c) items.push({ label: "카테고리 삭제", danger: true, deleteKey: true, separatorBefore: true, onClick: () => call(() => api!.deleteCategory(c), `'${c}' 카테고리를 지웠어요 (앱은 그대로예요)`) });
+    return items;
+  };
 
   // ---------- keyboard ----------
   const moveSelection = useCallback(
@@ -942,9 +979,9 @@ export default function App() {
           else api?.hideWindow();
           break;
         case "Tab":
-          if (query.trim()) return;
+          if (e.ctrlKey || query.trim() || covered()) return;
           e.preventDefault();
-          setTab((t) => tabs[(tabs.indexOf(t) + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length]);
+          goByKey.current(e.shiftKey ? "prev" : "next");
           break;
         case ",":
           if (e.ctrlKey) {
@@ -961,6 +998,28 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [api, menu, prompt, folder, showSettings, showQuick, gameInfo, gameJob, infoSetup, infoPick, infoLog, ask, removing, unsure, packing, editing, navList, selectedId, query, tabs, moveSelection, launch, call, filesOpen, openFind]);
+
+  // 0.25.0: Ctrl+1~9 = 그 번째 탭, Ctrl+Tab · Ctrl+Shift+Tab = 다음 · 이전 탭. 검색하는 중이거나 글자 칸에 있어도 된다.
+  // 다른 화면들의 키보다 먼저 받는다 (capture) — 위에 메뉴·창·크게 보기·영상이 떠 있으면 아무것도 안 한다.
+  const goByKey = useRef<(k: number | "next" | "prev") => void>(() => {});
+  goByKey.current = (k) => {
+    const i = tabs.indexOf(tab);
+    const to = typeof k === "number" ? tabs[k - 1] : tabs[(i + (k === "next" ? 1 : tabs.length - 1)) % tabs.length];
+    if (!to) return;
+    setQuery("");
+    goTab(to);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = tabKey(e);
+      if (k === null || covered()) return; // 설정에서 열기 단축키를 정하는 칸도 이 키를 받아야 한다
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      goByKey.current(k);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   // No browser right-click menu (except in text fields).
   useEffect(() => {
@@ -1058,14 +1117,7 @@ export default function App() {
     </GameBar>
   );
 
-  const tabLabel = (t: Tab) =>
-    t === "home"
-      ? "홈"
-      : t === "all"
-        ? `전체 ${all.length}`
-        : t === "games"
-          ? `게임 ${allGames.length}`
-          : ({ gallery: "갤러리", video: "영상", music: "음악", wallpaper: "바탕화면", bangju: "방주" } as Record<string, string>)[t] ?? t.slice(4);
+  const tabLabel = (t: Tab) => tabName(t) + (t === "all" ? ` ${all.length}` : t === "games" ? ` ${allGames.length}` : "");
 
   const selectedApp = navList.find((a) => a.id === selectedId);
 
@@ -1326,28 +1378,20 @@ export default function App() {
       )}
 
       {!query.trim() && (
-        <nav className="tabs" data-tauri-drag-region>
-          {tabs.map((t) => (
-            <button
-              key={t}
-              className={"tab" + (t === tab ? " on" : "")}
-              onClick={() => {
-                if (t === "games" && tab === "games") setPlayView(false); // 플레이 기록을 보다가 탭을 또 누르면 게임 목록으로
-                setTab(t);
-              }}
-              onContextMenu={(e) => {
-                if (!t.startsWith("cat:")) return;
-                e.preventDefault();
-                setMenu({ category: t.slice(4), x: e.clientX, y: e.clientY });
-              }}
-            >
-              {tabLabel(t)}
-            </button>
-          ))}
-          <button className="tab add" title="새 카테고리" onClick={() => newCategory()}>
-            <PlusIcon width={15} height={15} />
-          </button>
-        </nav>
+        <TabBar
+          tabs={tabs}
+          now={tab}
+          label={tabLabel}
+          onGo={goTab}
+          onOrder={(shown) => {
+            // 숨긴 탭은 제자리에 두고, 보이는 탭끼리만 새 순서로
+            const next = [...shown];
+            void call(() => saveTabs(allTabs.map((t) => (shown.includes(t) ? next.shift()! : t))));
+          }}
+          onMenu={(x, y, t) => setMenu({ tab: t ?? "", x, y })}
+          onNew={() => newCategory()}
+          blocked={covered}
+        />
       )}
 
       {editing && (
@@ -1403,7 +1447,7 @@ export default function App() {
             </>
           ) : (
             <>
-              <kbd>{settings.hotkey}</kbd> 열기·닫기 <kbd>Tab</kbd> 탭 이동 <kbd>Esc</kbd> 닫기
+              <kbd>{settings.hotkey}</kbd> 열기·닫기 <kbd>Ctrl+1~9</kbd> 탭 이동 <kbd>Esc</kbd> 닫기
             </>
           )}
         </span>
@@ -1421,8 +1465,8 @@ export default function App() {
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          title={menu.app?.name ?? menu.category}
-          items={menu.app ? appMenu(menu.app) : categoryMenu(menu.category!)}
+          title={menu.app?.name ?? (menu.tab ? tabName(menu.tab) : "탭")}
+          items={menu.app ? appMenu(menu.app) : tabMenu(menu.tab ?? "")}
           onClose={() => setMenu(null)}
         />
       )}
@@ -1470,6 +1514,9 @@ export default function App() {
           onToast={showToast}
           onAddFolder={(path, isGame) => setFolder({ path, isGame })}
           onRenameCategory={renameCategory}
+          tabs={allTabs}
+          hiddenTabs={hiddenTabs}
+          onTabs={(order, hidden) => void call(() => saveTabs(order, hidden))}
         />
       )}
 

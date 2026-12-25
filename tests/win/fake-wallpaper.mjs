@@ -2,10 +2,11 @@
 // 진짜는 다른 저장소에 있어서 이 시험기에 없다. 진짜와 같은지는 리눅스에서 같은 시험으로 본다:
 //   LOGNAME=x node tests/win/fake-wallpaper.mjs &   →  cd tools/logic-tests && LOGNAME=x cargo test real_one -- --ignored
 //   (진짜로는 tools/wallpaper-host/run.sh)
+// 0.25.0: 6.11.0 의 설정 주문도 (settings.* · profile.* · plan.save). sets: false 면 6.10 처럼 모른다.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const win = process.platform === "win32";
@@ -23,18 +24,78 @@ const iso = (ms) => {
 };
 
 /** images = 모니터마다 번갈아 깔 그림 파일들, photos = 원래 사진 이름들. every = 간격(초) */
-export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 30 }) {
+export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 30, sets = true }) {
   mkdirSync(FILES, { recursive: true });
   const favFile = join(FILES, "즐겨찾기.txt");
-  const s = { holds: [], at: [0, 2, 3], profile: "낮", busy: false, log: [], hidden: [], guests: new Set() };
+  const s = { holds: [], at: [0, 2, 3], profile: "낮", busy: false, log: [], hidden: [], guests: new Set(), saves: [] };
+  const monitor = (i) => ({ id: "MON-" + i, index: i + 1, name: i + 1 + "번", width: SIZE[i][0], height: SIZE[i][1], x: 0, y: 0, source: "Folder", folder: dirname(photos[0]), url: "", orientation: "Auto", order: "Random", layout: "Single", tileCount: 0, tileGap: 8, fit: "Crop", focus: "Center", background: "Blur", animate: true, sound: false, ownInterval: 0 });
+  s.set = { interval: every, sameForAll: false, align: true, bangju: true, autoStart: false, resume: true, resumeHold: true, gpu: true, gpuVideo: true, gameOne: false, monitors: [0, 1, 2].map(monitor) };
+  Object.assign(s, { rev: 1, planRev: 1, profiles: ["낮", "밤 용"], plan: { on: true, rules: [] }, open: false });
   let next = Date.now() + every * 1000;
   const left = new Map(); // 이름표 → 마지막 연결이 끊긴 때
   const nth = (list, i) => list[((s.at[i] % list.length) + list.length) % list.length];
   const all = () => s.holds.filter((h) => h.monitor === null);
   let bell = 0;
+  const ring = (what) => s.guests.forEach((g) => g.client && g.sock.write(`{"event": "changed", "what": "${what}"}\n`));
   const changed = () => {
     clearTimeout(bell);
-    bell = setTimeout(() => s.guests.forEach((g) => g.client && g.sock.write('{"event": "changed", "what": "status"}\n')), 300);
+    bell = setTimeout(() => ring("status"), 300);
+  };
+  /** settings.get 의 답 (SettingsNow, TrayAppSettings.cs) */
+  const now = () => ({
+    rev: "r" + s.rev,
+    open: s.open,
+    settings: structuredClone(s.set),
+    video: true,
+    favorites: 3,
+    hidden: s.hidden.length,
+    profiles: s.profiles.map((name) => ({ name, interval: "10분", saved: "2026-12-25 10:00", current: name === s.profile, plans: s.plan.rules.filter((r) => r.profile === name).length })),
+    plan: { rev: "p" + s.planRev, failed: false, ...structuredClone(s.plan) },
+  });
+  const CHANGES = ["settings.save", "profile.save", "profile.rename", "profile.delete", "plan.save", "hidden.clear"];
+  const setting = (cmd, a) => {
+    if (CHANGES.includes(cmd) && a.confirmed !== true) no("needs_confirm", "설정을 바꾸는 주문이에요. 사용자가 확인한 뒤에 보내 주세요.");
+    if (CHANGES.includes(cmd) && s.open) no("busy", "바탕화면 변경기의 설정 창이 열려 있어요. 그 창을 닫은 뒤에 해 주세요.");
+    const old = () => no("busy", "그사이 다른 곳에서 설정이 바뀌었어요. 다시 읽은 뒤에 고쳐 주세요.");
+    switch (cmd) {
+      case "settings.get":
+        return now();
+      case "settings.preview":
+        return { photo: photos[a.seed % photos.length], tiles: 1, image: readFileSync(images[a.seed % images.length]).toString("base64") };
+      case "settings.save": {
+        if (a.rev !== "r" + s.rev) old();
+        s.saves.push(a);
+        const { monitors = [], ...app } = a.settings;
+        s.set = { ...s.set, ...app, monitors: s.set.monitors.map((m) => ({ ...m, ...monitors.find((x) => x.id === m.id) })) };
+        s.rev++;
+        if (a.now) turn(null, 1);
+        break;
+      }
+      case "profile.save":
+        if (s.profiles.includes(a.name) && !a.over) no("failed", `'${a.name}' 프로필이 이미 있어요.`);
+        s.profiles = [...new Set([...s.profiles, a.name])];
+        s.profile = a.name;
+        break;
+      case "profile.rename":
+        s.profiles = s.profiles.map((p) => (p === a.name ? a.to : p));
+        s.plan.rules.forEach((r) => r.profile === a.name && (r.profile = a.to));
+        break;
+      case "profile.delete":
+        s.profiles = s.profiles.filter((p) => p !== a.name);
+        break;
+      case "plan.save":
+        if (a.rev !== "p" + s.planRev) old();
+        s.plan = { on: a.on, rules: a.rules };
+        s.planRev++;
+        break;
+      case "hidden.clear":
+        s.hidden = [];
+        break;
+      default:
+        return null;
+    }
+    setTimeout(() => ring("settings"), 100);
+    return now();
   };
   const status = () => ({
     format: "wallpaper-status",
@@ -94,7 +155,7 @@ export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 
     switch (cmd) {
       case "hello":
         g.client = a.client;
-        return { app: "WallpaperChanger", name: "바탕화면 변경기", version: "6.10.1", protocol: 1, window: false, pid, menu: [] };
+        return { app: "WallpaperChanger", name: "바탕화면 변경기", version: sets ? "6.11.0" : "6.10.1", protocol: 1, window: false, pid, menu: sets ? [{ cmd: "settings.get" }, ...CHANGES.map((c) => ({ cmd: c }))] : [] };
       case "wallpaper.status":
         return status();
       case "wallpaper.next":
@@ -122,7 +183,7 @@ export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 
         turn(a.monitor, 1);
         return { message: "됨" };
       case "profile.list":
-        return { profiles: ["낮", "밤 용"], current: s.profile };
+        return { profiles: s.profiles, current: s.profile };
       case "profile.apply":
         s.profile = a.name;
         turn(null, 1);
@@ -131,7 +192,7 @@ export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 
       case "window.player":
         return { message: "됨" };
       default:
-        no("unknown_cmd", "바탕화면 변경기에 없는 주문이에요: " + cmd);
+        return (sets && setting(cmd, a)) || no("unknown_cmd", "바탕화면 변경기에 없는 주문이에요: " + cmd);
     }
   };
   const srv = createServer((sock) => {
@@ -183,6 +244,12 @@ export function fakeWallpaper({ images, photos, every = 600, pid = 4321, gone = 
   return {
     state: s,
     listen: () => new Promise((ok, bad) => srv.once("error", bad).listen(PIPE, ok)),
+    /** 다른 곳(원래 설정 창)에서 고친 것처럼 */
+    elsewhere: (patch) => {
+      Object.assign(s.set, patch);
+      s.rev++;
+      ring("settings");
+    },
     /** 프로그램을 끈 것처럼 */
     stop: () => {
       clearInterval(watch);

@@ -177,8 +177,8 @@ export interface Api {
   wallpaperOrder<T = unknown>(cmd: WallOrder, args?: Record<string, unknown>): Promise<T>;
   /** 멈춤 · 방해 금지 · 다시 시작, pressed by the person. monitor null = all, minutes 0 = until it is started again. */
   wallpaperHold(what: "pause" | "dnd" | "resume", monitor: number | null, minutes: number): Promise<string>;
-  /** Something changed there → ask wallpaperState again. */
-  onWallpaper(cb: () => void): Promise<Unlisten>;
+  /** Something changed there ("status" → ask wallpaperState again, "settings" → settings.get). */
+  onWallpaper(cb: (what: "status" | "settings") => void): Promise<Unlisten>;
   // ---- 0.8.0 ----
   /** Where Steam / Epic / Store things are uninstalled (their own window). */
   openUninstallPage(store: string, appid?: string): Promise<void>;
@@ -290,7 +290,7 @@ async function createTauriApi(): Promise<Api> {
     wallpaperState: (start) => invoke("wallpaper_state", { start }),
     wallpaperOrder: (cmd, args) => invoke("wallpaper_order", { cmd, args: args ?? {} }),
     wallpaperHold: (what, monitor, minutes) => invoke("wallpaper_hold", { what, monitor, minutes }),
-    onWallpaper: (cb) => listen("wallpaper:changed", () => cb()),
+    onWallpaper: (cb) => listen<"status" | "settings">("wallpaper:changed", (e) => cb(e.payload)),
     openUninstallPage: (store, appid) => invoke("open_uninstall_page", { store, appid: appid ?? null }),
   };
 }

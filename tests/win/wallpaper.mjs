@@ -59,13 +59,13 @@ const data = existsSync(dataFile) ? JSON.parse(readFileSync(dataFile, "utf8")) :
 data.manualEntries = [...(data.manualEntries ?? []).filter((e) => e.id !== "wallgame"), { id: "wallgame", name: "바탕화면 시험 게임", source: "manual", kind: "game", target: game, args: '-e "setInterval(()=>{},1000)"', workDir: dirname(game), location: game }];
 writeFileSync(dataFile, JSON.stringify(data));
 
-const { js, until, shot, check, finish, invoke } = await start({
+const { cdp, js, until, shot, check, finish, invoke, hand, spot } = await start({
   exe,
   out,
   title: "17. 바탕화면 (진짜 exe + 가짜 바탕화면 변경기)",
   report: "9h-wallpaper.md",
   temp: root,
-  settings: { theme: "light", galleryFolders: [], videoFolders: [], watchFolders: [], wallpaperDir: dir, wallpaperHome: true, wallpaperRest: true, playLog: true, hideAfterLaunch: false },
+  settings: { theme: "light", galleryFolders: [], videoFolders: [], watchFolders: [], wallpaperDir: dir, wallpaperHome: true, wallpaperRest: true, playLog: true, hideAfterLaunch: false, tabOrder: [], tabsHidden: [] },
 });
 const click = (sel, text = "") => js(`const e = $$(${JSON.stringify(sel)}).find((x) => x.textContent.includes(${JSON.stringify(text)})); e?.click(); return !!e`);
 const texts = (sel) => js(`return $$(${JSON.stringify(sel)}).map((c) => c.innerText.replace(/\\s+/g, " ").trim())`);
@@ -74,6 +74,24 @@ const pics = (sel) => js(`return $$(${JSON.stringify(sel + " img.on")}).map((i) 
 const wait = async (f, ms) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (f()) return true;
   return f();
+};
+/** Ctrl(+Shift)+키. 진짜 키보드로, Wine 에는 PowerShell 이 없어서 디버그 통로로 */
+const wine = existsSync("C:\\windows\\system32\\winecfg.exe");
+const ctrl = async (key, shift = false) => {
+  if (!wine) return hand(`keys ^${shift ? "+" : ""}${key === "Tab" ? "{TAB}" : key}`);
+  const at = { key, code: key === "Tab" ? "Tab" : "Digit" + key, windowsVirtualKeyCode: key === "Tab" ? 9 : key.charCodeAt(0), modifiers: shift ? 10 : 2 };
+  await cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...at });
+  await cdp("Input.dispatchKeyEvent", { type: "keyUp", ...at });
+};
+/** 이것을 저것 위로 드래그 (to 안에서의 자리 fx) */
+const drag = async (from, to, fx) => {
+  if (!wine) return hand(`move ${await spot(from)}; down; glide ${await spot(to, 0, fx)}; up`);
+  const at = (sel, f) => js(`const r = $(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width * ${f}, r.top + r.height / 2]`);
+  const [a, b] = [await at(from, 0.5), await at(to, fx)];
+  const mouse = (type, x, y, buttons) => cdp("Input.dispatchMouseEvent", { type, x, y, buttons, button: "left", clickCount: 1 });
+  await mouse("mousePressed", ...a, 1);
+  for (let i = 1; i <= 15; i++) await mouse("mouseMoved", a[0] + ((b[0] - a[0]) * i) / 15, a[1], 1);
+  await mouse("mouseReleased", ...b, 0);
 };
 const holds = (w) => w.state.holds.map((h) => `${h.by}:${h.kind}:${h.monitor ?? "모두"}`).join(" ");
 let wall = fakeWallpaper({ images, photos });
@@ -96,11 +114,11 @@ try {
 
   // ---------- 위젯 버튼
   const was = wall.state.at.join();
-  await click(".ww-btns button:nth-child(2)");
+  await click(".ww-btns button:nth-child(3)"); // 0.25.0: 이전 · 멈춤 · 다음
   check(await wait(() => wall.state.at.join() !== was, 4000), "다음 화면", `${was} → ${wall.state.at.join()}`);
-  await click(".ww-btns button:nth-child(3)");
+  await click(".ww-btns button:nth-child(2)");
   check((await has(".ww-text", "방해 금지 중", 4000)) && holds(wall) === "user:dnd:모두", "모두 멈춤은 내가 멈춘 것으로 들어감", holds(wall));
-  await click(".ww-btns button:nth-child(3)");
+  await click(".ww-btns button:nth-child(2)");
   check((await has(".ww-text", "다음 화면까지", 4000)) && !wall.state.holds.length, "다시 시작");
 
   // ---------- 바탕화면 탭
@@ -109,15 +127,15 @@ try {
   await shot("z2-tab");
   const cards = await texts(".wl-card");
   check(cards.length === 3 && cards[2].includes("1440×2560") && cards.every((c) => c.includes("10분마다")), "모니터마다 카드", cards[0]);
-  await click(".wl-card:nth-child(2) .wl-btns button", "멈춤");
+  await click(".wl-card:nth-child(2) .wl-split button:last-child");
   await until(`return !!$(".menu")`);
   await click(".menu button", "사진 바꾸기만");
   await sleep(200);
   await click(".menu button", "1시간");
   check((await has(".wl-card:nth-child(2)", "이 모니터만 멈춤 (")) && holds(wall) === "user:pause:2", "2번 모니터만 1시간 멈춤", (await texts(".wl-when")).join(" / "));
-  await click(".wl-card:nth-child(2) .wl-btns button", "다시 시작");
+  await click(".wl-card:nth-child(2) .wl-resume");
   check(await wait(() => !wall.state.holds.length, 4000), "2번 모니터 다시 시작");
-  await click(".wl-card:nth-child(1) .wl-btns button:nth-child(3)");
+  await click(".wl-card:nth-child(1) .wl-btns button[aria-pressed]");
   const fav = join(FILES, "즐겨찾기.txt");
   check((await until(`return !!$(".wl-card:nth-child(1) .fav")`)) && readFileSync(fav, "utf8").includes("사진"), "즐겨찾기 ♥ (바탕화면 변경기의 목록을 읽어서 보여 줌)");
   await js(`$(".wl-card:nth-child(3)").focus(); $(".wl-card:nth-child(3)").dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }))`);
@@ -132,13 +150,79 @@ try {
   await click(".menu button", "밤 용");
   check(await has(".bj-status-text", "밤 용", 5000), "프로필 바꾸기");
 
+  // ---------- 0.25.0 설정을 모아 안에서
+  await sleep(1000);
+  await click(".wl .bj-status button", "설정");
+  await until(`return !!$(".ws-shot img")`);
+  await shot("z4-settings");
+  const pic = await js(`return $(".ws-shot img").naturalWidth`);
+  check(pic === 480 && (await js(`return $("input[aria-label='사진 폴더']").value`)).includes("배경 & 사진"), "설정이 모아 안에 열리고 미리보기 그림이 나옴", pic);
+  const type = (sel, v) => js(`const e = $(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), "value").set.call(e, ${JSON.stringify(v)}); e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input", { bubbles: true }))`);
+  await click(".ws-mons .seg button:nth-child(2)");
+  await click(".seg[aria-label='표시 방식'] button:nth-child(2)");
+  await type("input[aria-label='바꾸는 간격']", "15");
+  const only = JSON.stringify(wall.state.set.monitors);
+  check((await has(".ws-save", "고친 것 2가지", 3000)) && !wall.state.saves.length && JSON.stringify(wall.state.set.monitors) === only, "저장을 누르기 전에는 아무것도 안 보냄");
+  wall.elsewhere({ align: false }); // 그사이 원래 창에서 다른 것을 고침
+  check(await until(`return $("button[aria-label='정각에 맞추기']").getAttribute("aria-checked") === "false"`, 4000), "그사이 다른 곳에서 고친 것이 바로 보임");
+  await click(".ws-save .primary");
+  await wait(() => wall.state.saves.length === 1, 4000);
+  const sent = wall.state.saves[0] ?? {};
+  check(JSON.stringify(sent.settings) === JSON.stringify({ interval: 900, monitors: [{ fit: "Fit", id: "MON-1" }] }) && sent.confirmed === true && wall.state.set.align === false, "고친 것만 보내고 다른 곳에서 고친 것은 그대로", JSON.stringify(sent));
+  check(await until(`return !$(".ws-save")`, 4000), "저장한 뒤");
+  await click(".ws-pages button", "프로필");
+  await click(".ws-title button", "새 프로필");
+  await until(`return !!$(".modal input")`);
+  await type(".modal input", "게임 & 밤");
+  await click(".modal .primary");
+  check((await has(".ws-row-name", "게임 & 밤", 5000)) && wall.state.profiles.length === 3, "지금 설정을 새 프로필로", wall.state.profiles.join());
+  await click(".ws-title button", "예약 추가");
+  await until(`return !!$(".modal select")`);
+  await type(".modal select", "게임 & 밤");
+  await type(".modal input[type=time]", "07:30");
+  await click(".modal button", "평일");
+  await click(".modal .primary");
+  check(await has(".ws-row-name", "평일 07:30", 5000), "예약 추가", JSON.stringify(wall.state.plan.rules));
+  await shot("z5-profiles");
+  await click(".ws-head button", "바탕화면");
+  await until(`return $$(".wl-card").length === 3`);
+
+  // ---------- 0.25.0 탭 단축키 · 순서 · 숨기기 (진짜 키보드와 마우스)
+  const tabs = () => js(`return $$("[data-tab]").map((t) => t.dataset.tab)`);
+  const now = () => js(`return $(".tab.on").dataset.tab`);
+  await ctrl("2");
+  check(await until(`return $(".tab.on").dataset.tab === "all"`, 4000), "Ctrl+2 = 둘째 탭", await now());
+  await ctrl("Tab");
+  check(await until(`return $(".tab.on").dataset.tab === "games"`, 4000), "Ctrl+Tab = 다음 탭", await now());
+  await ctrl("Tab", true);
+  check(await until(`return $(".tab.on").dataset.tab === "all"`, 4000), "Ctrl+Shift+Tab = 이전 탭", await now());
+  await type(".search input", "abc");
+  await until(`return !$(".tabs")`);
+  await ctrl("7");
+  check((await until(`return $(".tab.on")?.dataset.tab === "wallpaper"`, 4000)) && (await js(`return $(".search input").value`)) === "", "검색하는 중에도 Ctrl+7", await now());
+  await drag("[data-tab=bangju]", "[data-tab=all]", 0.2);
+  check(await until(`return $$("[data-tab]")[1].dataset.tab === "bangju"`, 4000), "탭을 드래그해서 순서 바꾸기", (await tabs()).join(" "));
+  await js(`const r = $("[data-tab=gallery]").getBoundingClientRect(); $("[data-tab=gallery]").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom }))`);
+  await until(`return !!$(".menu")`);
+  await click(".menu button", "이 탭 숨기기");
+  await until(`return !$("[data-tab=gallery]")`, 4000);
+  const kept = JSON.parse(readFileSync(settingsFile, "utf8"));
+  check(!(await tabs()).includes("gallery") && kept.tabsHidden?.join() === "gallery" && kept.tabOrder?.[1] === "bangju", "탭 숨기기, 설정 파일에 남음", JSON.stringify([kept.tabOrder, kept.tabsHidden]));
+  await shot("z6-tabs");
+  await js(`$(".tabs").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 600, clientY: 80 }))`);
+  await click(".menu button", "숨긴 탭 보이기");
+  await click(".menu-children button", "갤러리");
+  check(await until(`return $(".tab.on")?.dataset.tab === "gallery"`, 4000), "숨긴 탭 보이기", await now());
+  await click("[data-tab=wallpaper]");
+  await until(`return $$(".wl-card").length === 3`);
+
   // ---------- 게임하는 동안 쉬기
   await sleep(1000);
   const run = await invoke("launch_app", { id: "wallgame", asAdmin: false, japanese: null });
   check(await wait(() => holds(wall) === "moa:dnd:모두", 25000), "모아에서 게임을 켜면 쉼 (모아가 멈춘 것으로)", run.err ?? holds(wall));
   check(await has(".wl-hold", "모아에서 켠 게임", 4000), "화면에도 그렇게 나옴", (await texts(".wl-hold")).join());
   await shot("z3-game");
-  await click(".wl-hold button", "다시 시작");
+  await click(".wl-all .wl-resume");
   check(await wait(() => !wall.state.holds.length, 4000), "게임 중에 내가 다시 시작");
   await sleep(23000);
   check(!wall.state.holds.length, "그 게임 동안은 다시 멈추지 않음", holds(wall));

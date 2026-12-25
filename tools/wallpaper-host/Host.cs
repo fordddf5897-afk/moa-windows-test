@@ -5,6 +5,13 @@
 using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Imaging; using System.IO; using System.Net.Sockets; using System.Threading;
 using System.Windows.Forms; using Mono.Unix; using WallpaperChanger;
 
+class Fake : IWallpaperTarget
+{
+    public Func<MonitorInfo[]> Monitors;
+    public MonitorInfo[] GetMonitors() { return Monitors(); }
+    public void SetWallpaper(string id, string path) { }
+}
+
 static class Host
 {
     static readonly string[] ids = { @"\\?\DISPLAY#AAA#1", @"\\?\DISPLAY#BBB#2", @"\\?\DISPLAY#CCC#3" };
@@ -41,7 +48,12 @@ static class Host
     {
         dir = AppInfo.Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallpaperChanger");
         photos = Path.Combine(dir, "시험 사진"); Directory.CreateDirectory(photos);
-        foreach (string n in names) File.WriteAllText(Path.Combine(photos, n), "x");
+        for (int i = 0; i < names.Length; i++)
+            using (Bitmap b = new Bitmap(i % 2 == 0 ? 1200 : 700, i % 2 == 0 ? 700 : 1200)) using (Graphics g = Graphics.FromImage(b))
+            {
+                g.Clear(Color.FromArgb(40 + i * 30, 90 + i * 17, 200 - i * 22)); g.FillEllipse(Brushes.White, b.Width * 0.2f, b.Height * 0.15f, 220, 220);
+                b.Save(Path.Combine(photos, names[i]), names[i].EndsWith(".png") ? ImageFormat.Png : names[i].EndsWith(".gif") ? ImageFormat.Gif : ImageFormat.Jpeg);
+            }
         for (int i = 0; i < 3; i++) Paint(i);
         int every = args.Length > 0 ? int.Parse(args[0]) : 30;
         Application.EnableVisualStyles(); Theme.Init();
@@ -71,7 +83,15 @@ static class Host
         tray.TickHandler = delegate { return Go(0, 1); };
         tray.MonitorHandler = delegate (int m) { return Go(m, 1); };
         tray.BackHandler = delegate (int m) { return Go(m, -1); };
-        string err; ConfigStore.Save(ConfigStore.Load());
+        // 6.11.0: 설정은 진짜 AppController 의 코드로 (읽기·저장)
+        AppController app = new AppController(); System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        app.Engine.Target = new Fake { Monitors = delegate { MonitorInfo[] l = new MonitorInfo[3]; for (int i = 0, x = 0; i < 3; x += size[i++].Width) { l[i] = new MonitorInfo(); l[i].Index = i + 1; l[i].Id = ids[i]; l[i].X = x; l[i].Width = size[i].Width; l[i].Height = size[i].Height; } return l; } };
+        typeof(AppController).GetField("tray", any).SetValue(app, tray);
+        tray.ConfigHandler = delegate { return (AppConfig)typeof(AppController).GetMethod("ReadSettings", any).Invoke(app, new object[] { false }); };
+        tray.SaveConfigHandler = delegate (AppConfig c) { string note = (string)typeof(AppController).GetMethod("SaveSettings", any).Invoke(app, new object[] { c }); every = c.IntervalSeconds; return note; };
+        StoredConfig cfg = ConfigStore.Load(); cfg.IntervalSeconds = every; cfg.SameForAll = false;
+        for (int i = 0; i < 3; i++) if (cfg.Find(ids[i]) == null) { MonitorSetting m = MonitorSetting.CreateDefault(); m.Id = ids[i]; m.Folder = photos; m.Normalize(); cfg.Monitors.Add(m); }
+        string err; ConfigStore.Save(cfg);
         foreach (string p in new string[] { "낮", "밤 용" }) Profiles.Save(p, out err);
 
         string path = Path.Combine("/tmp", OrderDesk.PipeName);

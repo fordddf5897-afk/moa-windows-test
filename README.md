@@ -7,3 +7,4 @@ No license is granted. All rights reserved.
 
 - 도시 이름 자료: [GeoNames](https://www.geonames.org) cities15000 (CC BY 4.0)
 - 그림 태그 자료: [a1111-sd-webui-tagcomplete](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete) (MIT)
+- 이모지 이름: [emojibase-data](https://github.com/milesj/emojibase) (MIT)

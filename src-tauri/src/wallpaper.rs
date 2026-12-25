@@ -28,6 +28,9 @@ pub const EXE: &str = "WallpaperChanger2.exe";
 const SINCE: &str = "6.10.0";
 /// It answers from its screen thread, which can be busy for a moment while it changes a picture.
 const ORDER_WAIT: Duration = Duration::from_secs(10);
+/// These read a photo folder, open a video or ask a web address first.
+const SLOW: &[&str] = &["settings.preview", "settings.probe"];
+const SLOW_WAIT: Duration = Duration::from_secs(40);
 /// Drop an unused link after this long.
 const LINK_IDLE: Duration = Duration::from_secs(5 * 60);
 /// A week, the most the other side takes.
@@ -43,6 +46,18 @@ const ORDERS: &[&str] = &[
     "profile.apply",
     "window.settings",
     "window.player",
+    // 0.25.0 its settings inside Moa (바탕화면 변경기 6.11.0+). The ones that change something also need `confirmed: true`,
+    // which the window adds only when the person presses the button (저장 · 지우기 …); the other side refuses without it.
+    "settings.get",
+    "settings.save",
+    "settings.preview",
+    "settings.probe",
+    "profile.save",
+    "profile.rename",
+    "profile.delete",
+    "plan.save",
+    "hidden.clear",
+    "file.open",
 ];
 
 /// What Moa itself has stopped (for a game).
@@ -65,8 +80,8 @@ pub struct Hub {
     rest: AsyncMutex<Rest>,
     /// `rest` is Held (readable without waiting).
     resting: AtomicBool,
-    /// Told when the other side says something changed, or the link came or went.
-    tell: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    /// Told what changed on the other side: "status" (also when the link came or went) or "settings".
+    tell: OnceLock<Box<dyn Fn(&str) + Send + Sync>>,
 }
 
 impl Hub {
@@ -86,13 +101,13 @@ impl Hub {
         })
     }
 
-    pub fn on_change(&self, f: impl Fn() + Send + Sync + 'static) {
+    pub fn on_change(&self, f: impl Fn(&str) + Send + Sync + 'static) {
         let _ = self.tell.set(Box::new(f));
     }
 
-    fn tell(&self) {
+    fn tell(&self, what: &str) {
         if let Some(f) = self.tell.get() {
-            f();
+            f(what);
         }
     }
 
@@ -107,6 +122,11 @@ impl Hub {
     /// Its version, while linked.
     pub fn version(&self) -> Option<String> {
         self.current().and_then(|l| lock(&l.card)["version"].as_str().map(str::to_string))
+    }
+
+    /// 0.25.0: it takes the orders for its settings (6.11.0+), so Moa can show them itself.
+    pub fn can_set(&self) -> bool {
+        self.current().is_some_and(|l| lock(&l.card)["menu"].as_array().into_iter().flatten().any(|m| m["cmd"] == "settings.save"))
     }
 
     /// Moa has stopped it for a game right now.
@@ -130,7 +150,7 @@ impl Hub {
             l.clone().read(reader, |ev| hub.heard(&ev)).await;
             l.end().await;
             if !lock(&l.card).is_null() {
-                hub.tell(); // it was in use (a hello that failed is told by its error, not by asking anew)
+                hub.tell("status"); // it was in use (a hello that failed is told by its error, not by asking anew)
             }
         });
         let hello = link.order("hello", proto::hello_args(&self.version), ORDER_WAIT).await;
@@ -146,14 +166,19 @@ impl Hub {
     }
 
     fn heard(self: &Arc<Self>, ev: &Value) {
-        if ev["event"] != "changed" || ev["what"] != "status" {
+        if ev["event"] != "changed" {
             return;
+        }
+        match ev["what"].as_str() {
+            Some("status") => {}
+            Some("settings") => return self.tell("settings"),
+            _ => return,
         }
         if self.resting() {
             let hub = self.clone();
             tokio::spawn(async move { hub.still_ours().await });
         }
-        self.tell();
+        self.tell("status");
     }
 
     /// During a game: did the person start it again (in its player, its menu, or in Moa)? Then Moa does not stop it once more.
@@ -173,7 +198,7 @@ impl Hub {
     fn set(&self, rest: &mut Rest, to: Rest) {
         self.resting.store(matches!(to, Rest::Held { .. }), Ordering::SeqCst);
         *rest = to;
-        self.tell();
+        self.tell("status");
     }
 
     /// A game is running (`on`) or not. Called every few seconds while one is watched (playwatch.rs), so a program
@@ -230,7 +255,7 @@ impl Hub {
             return Err(format!("모아가 보내지 않는 주문이에요: {cmd}"));
         }
         let link = self.connect().await?;
-        link.order(cmd, args, ORDER_WAIT).await
+        link.order(cmd, args, if SLOW.contains(&cmd) { SLOW_WAIT } else { ORDER_WAIT }).await
     }
 
     /// The person pressed 멈춤 · 방해 금지 · 다시 시작 in Moa. A short call of its own, without `hello`: then it counts as
@@ -385,6 +410,8 @@ mod talk {
         log: Mutex<Vec<String>>,
         pid: u64,
         joined: AtomicUsize,
+        /// 6.11.0: it takes the settings orders
+        sets: bool,
     }
     impl Fake {
         fn status(&self) -> Value {
@@ -421,7 +448,8 @@ mod talk {
             let r = match cmd {
                 "hello" => {
                     *who = v["args"]["client"].as_str().unwrap_or("").to_string();
-                    json!({ "app": "WallpaperChanger", "version": "6.10.1", "protocol": 1, "pid": self.pid })
+                    let menu = if self.sets { json!([{"cmd": "settings.get"}, {"cmd": "settings.save"}]) } else { json!([{"cmd": "wallpaper.next"}]) };
+                    json!({ "app": "WallpaperChanger", "version": "6.10.1", "protocol": 1, "pid": self.pid, "menu": menu })
                 }
                 "wallpaper.status" => self.status(),
                 "wallpaper.dnd" => {
@@ -434,6 +462,12 @@ mod talk {
                     lock(&self.holds).retain(|x| x["by"] != who.as_str());
                     self.changed();
                     json!({ "released": before != lock(&self.holds).len() })
+                }
+                "settings.save" if v["args"]["confirmed"] == true => {
+                    for (_, tx) in lock(&self.guests).iter() {
+                        let _ = tx.send(r#"{"event": "changed", "what": "settings"}"#.into());
+                    }
+                    json!({ "rev": "b" })
                 }
                 "wallpaper.next" => return json!({ "id": v["id"], "ok": false, "error": { "code": "busy", "message": "지금 바꾸는 중이에요." } }),
                 _ => json!({}),
@@ -453,7 +487,10 @@ mod talk {
         format!("WallpaperChanger-main-moatest{}", std::process::id())
     }
     fn start(pid: u64) -> Running {
-        let fake = Arc::new(Fake { pid, ..Default::default() });
+        run(Fake { pid, ..Default::default() })
+    }
+    fn run(fake: Fake) -> Running {
+        let fake = Arc::new(fake);
         let (end, _) = channel::<()>(1);
         let (f, e, mut over) = (fake.clone(), end.clone(), end.subscribe());
         #[cfg(unix)]
@@ -529,7 +566,7 @@ mod talk {
         let hub = Hub::at("0.24.0".into(), name());
         let told = Arc::new(AtomicUsize::new(0));
         let t = told.clone();
-        hub.on_change(move || {
+        hub.on_change(move |_| {
             t.fetch_add(1, SeqCst);
         });
         // 꺼져 있으면: 켜지 않고, 게임을 해도 조용하다
@@ -612,18 +649,38 @@ mod talk {
         let (a, b, c) = tokio::join!(hub.status(), hub.status(), hub.order("profile.list", json!({})));
         assert!(a.is_ok() && b.is_ok() && c.is_ok());
         assert_eq!(run.0.joined.load(SeqCst), joined + 1);
+
+        // 0.25.0 설정: 6.10 은 모르고, 6.11 은 메뉴판에 있다. 바뀌면 "settings" 라고 알려 준다
+        assert!(!hub.can_set());
+        drop(run);
+        until("꺼짐", || hub.current().is_none()).await;
+        assert!(!hub.can_set());
+        let run = self::run(Fake { pid: 9, sets: true, ..Default::default() });
+        let news = Arc::new(Mutex::new(Vec::<String>::new()));
+        let n = news.clone();
+        let hub = Hub::at("0.25.0".into(), name());
+        hub.on_change(move |what| lock(&n).push(what.to_string()));
+        hub.connect().await.unwrap();
+        assert!(hub.can_set());
+        assert_eq!(hub.order("settings.save", json!({"confirmed": true})).await.unwrap()["rev"], "b");
+        until("설정이 바뀐 것을 앎", || lock(&news).iter().any(|w| w == "settings")).await;
+        assert!(hub.order("settings.reset", json!({})).await.is_err());
         drop(run);
     }
 
-    /// LOGNAME=<the one the host runs with> cargo test real_one -- --ignored --nocapture
+    /// MOA_TEST_WALLPAPER=1 LOGNAME=<the one the host runs with> cargo test real_one -- --ignored --nocapture
+    /// The Windows run uses `--include-ignored` and has no real program, so without the variable it does nothing.
     #[tokio::test]
     #[ignore = "needs tools/wallpaper-host/run.sh"]
     async fn real_one() {
+        if std::env::var_os("MOA_TEST_WALLPAPER").is_none() {
+            return;
+        }
         let kinds = |st: &Value| -> Vec<String> { st["holds"].as_array().unwrap().iter().map(|h| format!("{}:{}:{}", h["by"].as_str().unwrap(), h["kind"].as_str().unwrap(), h["monitor"])).collect() };
         let hub = Hub::new("0.24.0".into());
         let told = Arc::new(AtomicUsize::new(0));
         let t = told.clone();
-        hub.on_change(move || {
+        hub.on_change(move |_| {
             t.fetch_add(1, SeqCst);
         });
         hub.person("resume", None, 0).await.unwrap();
@@ -669,6 +726,20 @@ mod talk {
         dress(&mut st, &favorites(&its_files().unwrap()));
         assert!(st["monitors"][0]["favorite"] == false);
         println!("프로필: {}", hub.order("profile.list", json!({})).await.unwrap());
+
+        // 0.25.0 설정 (6.11.0+): 읽고, 확인 없이는 안 되고, 한 칸만 바꾸고, 되돌린다
+        assert!(hub.can_set());
+        let get = || hub.order("settings.get", json!({}));
+        let was = get().await.unwrap();
+        let save = |v: Value, rev: &Value, ok: bool| hub.order("settings.save", json!({"settings": v, "rev": rev, "confirmed": ok}));
+        println!("확인 없이: {:?}", save(json!({"interval": 77}), &was["rev"], false).await.unwrap_err());
+        let now = save(json!({"interval": 77}), &was["rev"], true).await.unwrap();
+        assert_eq!(now["settings"]["interval"], 77);
+        println!("옛 rev: {:?}", save(json!({"interval": 78}), &was["rev"], true).await.unwrap_err());
+        save(json!({"interval": was["settings"]["interval"]}), &now["rev"], true).await.unwrap();
+        assert_eq!(get().await.unwrap()["settings"], was["settings"]);
+        let pic = hub.order("settings.preview", json!({"monitor": was["settings"]["monitors"][0], "seed": 3, "size": 300})).await.unwrap();
+        println!("미리보기: {} · 그림 {}자", pic["photo"], pic["image"].as_str().unwrap_or("").len());
 
         // 모아가 갑자기 꺼지면 30~35초 뒤 스스로 움직인다
         hub.rest(true).await;

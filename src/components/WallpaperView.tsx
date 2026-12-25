@@ -1,5 +1,5 @@
 // 0.24.0 '바탕화면' 탭: 바탕화면 변경기가 모니터마다 무엇을 보여 주는지, 그리고 넘기기·멈춤·즐겨찾기·다시 안 보기·프로필.
-// 사진 폴더·꾸미기·효과 같은 설정은 여기 또 만들지 않는다 → [설정 창 열기] (같은 값을 고치는 곳을 둘로 두지 않는다).
+// 0.25.0: 설정도 이 탭 안에서 (WallpaperSettings). 바탕화면 변경기가 6.11.0 보다 옛 것이면 원래 설정 창을 연다.
 // 말과 계산은 lib/wallpaper.ts, 주고받는 일은 lib/useWallpaper.ts.
 
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { useNow, useWallpaper, type Wall } from "../lib/useWallpaper";
 import { everyText, fitBox, HOLD_TIMES, hideLines, holdText, isWeb, leftText, monitorHoldText, photoName, photosText, sortedMonitors } from "../lib/wallpaper";
 import { ConfirmDialog, type ConfirmState } from "./ConfirmDialog";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { WallpaperSettings } from "./WallpaperSettings";
 import { ChevronIcon, HeartIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon } from "./Icons";
 
 /** 지금 깔린 그림. 바뀌면 새 그림을 다 읽은 뒤에 갈아 끼운다 (깜빡이지 않게) */
@@ -33,6 +34,40 @@ export const holdItems = (w: Wall, monitor: number | null): MenuItem[] =>
       ["방해 금지 (움직이는 화면도 멈춤)", "dnd"],
     ] as const
   ).map(([label, kind]) => ({ label, children: HOLD_TIMES.map(([t, min]) => ({ label: t, onClick: () => void w.hold(kind, monitor, min) })) }));
+
+/**
+ * 0.25.0: 이전 · 멈춤 · 다음 (음악 재생기처럼 멈춤이 가운데, 사용자 요청). 자리는 멈춰 있을 때도 그대로다.
+ * [멈춤]을 그냥 누르면 방해 금지를 다시 켤 때까지 (홈 위젯과 같다), ▾ 는 종류와 시간 고르기.
+ */
+export function TurnButtons({ w, monitor, held, allHeld, onMore, text }: { w: Wall; monitor: number | null; held: boolean; allHeld?: boolean; onMore: (el: HTMLElement) => void; text?: boolean }) {
+  const who = monitor ? "이 모니터만 " : "모든 모니터 ";
+  const size = text ? 14 : 16;
+  const step = (to: "prev" | "next", Icon: typeof PrevIcon, name: string) => (
+    <button className={text ? "btn small" : "icon-btn"} title={who + name} onClick={() => void w.turn(to, monitor)}>
+      {text && to === "next" && name} <Icon width={size} height={size} /> {text && to === "prev" && name}
+    </button>
+  );
+  return (
+    <div className="wl-turn">
+      {step("prev", PrevIcon, "이전 화면")}
+      {held ? (
+        <button className={"wl-resume " + (text ? "btn small primary" : "icon-btn active")} title={who + "다시 시작"} onClick={() => void w.resume(monitor)}>
+          <PlayIcon width={size} height={size} /> {text && "다시 시작"}
+        </button>
+      ) : (
+        <span className={"wl-split" + (text ? "" : " slim")}>
+          <button className={text ? "btn small" : "icon-btn"} disabled={allHeld} title={allHeld ? "모든 모니터가 멈춰 있어요. 위의 [다시 시작]으로 풀 수 있어요" : who + "멈춤 (방해 금지, 다시 켤 때까지)"} onClick={() => void w.hold("dnd", monitor, 0)}>
+            <PauseIcon width={size} height={size} /> {text && "멈춤"}
+          </button>
+          <button className={text ? "btn small" : "icon-btn"} disabled={allHeld} aria-haspopup="menu" title="멈출 종류와 시간 고르기" onClick={(e) => onMore(e.currentTarget.parentElement!)}>
+            <ChevronIcon width={12} height={12} className="wl-down" />
+          </button>
+        </span>
+      )}
+      {step("next", NextIcon, "다음 화면")}
+    </div>
+  );
+}
 
 /** 꺼져 있거나 못 찾았을 때 */
 function NotOn({ w, onPick }: { w: Wall; onPick: () => void }) {
@@ -68,6 +103,9 @@ function NotOn({ w, onPick }: { w: Wall; onPick: () => void }) {
   );
 }
 
+/** 다른 탭에 갔다 와도 보던 화면 (설정을 고치던 중일 수 있다) */
+let settingOpen = false;
+
 interface Props {
   api: Api;
   settings: Settings;
@@ -83,6 +121,7 @@ export function WallpaperView({ api, savePatch, shown, onToast, onSettings }: Pr
   const now = useNow(shown && !!s);
   const [menu, setMenu] = useState<{ x: number; y: number; title?: string; items: MenuItem[] } | null>(null);
   const [ask, setAsk] = useState<ConfirmState | null>(null);
+  const [setting, setSetting] = useState(settingOpen);
 
   const pickDir = async () => {
     const dir = await api.pickFolder("바탕화면 변경기 폴더 고르기");
@@ -90,6 +129,16 @@ export function WallpaperView({ api, savePatch, shown, onToast, onSettings }: Pr
   };
 
   if (!w.st) return <div className="empty">불러오는 중…</div>;
+  if (setting && w.st.canSet)
+    return (
+      <WallpaperSettings
+        api={api}
+        onBack={() => setSetting((settingOpen = false))}
+        onOpenWindow={() => void w.open("settings")}
+        onApplyProfile={w.applyProfile}
+        onToast={onToast}
+      />
+    );
   if (!s) return <NotOn w={w} onPick={() => void pickDir()} />;
 
   const mons = sortedMonitors(s);
@@ -131,29 +180,19 @@ export function WallpaperView({ api, savePatch, shown, onToast, onSettings }: Pr
         <span className="bj-dot" />
         <div className="bj-status-text">
           <b>바탕화면 변경기 {w.st.version}</b>
-          <span className="muted">{s.profile ? `프로필 '${s.profile}'` : "사진 폴더·꾸미기·효과는 설정 창에서 바꿔요"}</span>
+          <span className="muted">{s.profile ? `프로필 '${s.profile}'` : "사진 폴더와 간격은 [설정]에서 바꿔요"}</span>
         </div>
         <button className="btn small" onClick={() => void w.open("player")}>
           플레이어 열기
         </button>
-        <button className="btn small" onClick={() => void w.open("settings")}>
-          설정 창 열기
+        <button className="btn small" title={w.st.canSet ? undefined : "바탕화면 변경기 6.11.0부터는 모아 안에서 바꿀 수 있어요"} onClick={() => (w.st!.canSet ? setSetting((settingOpen = true)) : void w.open("settings"))}>
+          {w.st.canSet ? "설정" : "설정 창 열기"}
         </button>
       </div>
 
       <div className="wl-all">
         <span className="muted">모든 모니터</span>
-        <button className="btn small" onClick={() => void w.turn("prev", null)}>
-          <PrevIcon width={14} height={14} /> 이전 화면
-        </button>
-        <button className="btn small" onClick={() => void w.turn("next", null)}>
-          <NextIcon width={14} height={14} /> 다음 화면
-        </button>
-        {!hold && (
-          <button className="btn small" aria-haspopup="menu" onClick={(e) => below(e.currentTarget, "모든 모니터 멈춤", holdItems(w, null))}>
-            <PauseIcon width={14} height={14} /> 멈춤 <ChevronIcon width={12} height={12} className="wl-down" />
-          </button>
-        )}
+        <TurnButtons w={w} monitor={null} held={!!hold} onMore={(el) => below(el, "모든 모니터 멈춤", holdItems(w, null))} text />
         <button
           className="btn small"
           aria-haspopup="menu"
@@ -172,9 +211,6 @@ export function WallpaperView({ api, savePatch, shown, onToast, onSettings }: Pr
         <div className="wl-hold">
           <PauseIcon width={15} height={15} />
           <span>{hold}</span>
-          <button className="btn small primary" onClick={() => void w.resume(null)}>
-            <PlayIcon width={13} height={13} /> 다시 시작
-          </button>
         </div>
       )}
 
@@ -212,26 +248,10 @@ export function WallpaperView({ api, savePatch, shown, onToast, onSettings }: Pr
                   {held ?? (w.going === m.index ? "바꾸는 중…" : hold ? "멈춰 있어요" : left ? [left === "곧" ? "곧 바뀌어요" : `다음 화면까지 ${left}`, everyText(m.intervalSeconds)].filter(Boolean).join(" · ") : "자동으로 바꾸지 않아요")}
                 </div>
                 <div className="wl-btns">
-                  <button className="icon-btn" title="이 모니터만 이전 화면" onClick={() => void w.turn("prev", m.index)}>
-                    <PrevIcon width={16} height={16} />
-                  </button>
-                  <button className="icon-btn" title="이 모니터만 다음 화면" onClick={() => void w.turn("next", m.index)}>
-                    <NextIcon width={16} height={16} />
-                  </button>
+                  <TurnButtons w={w} monitor={m.index} held={!!m.held} allHeld={!!hold} onMore={(el) => below(el, `${m.index}번 모니터만 멈춤`, holdItems(w, m.index))} />
                   <button className={"icon-btn" + (m.favorite ? " fav" : "")} disabled={!has} aria-pressed={!!m.favorite} title={m.favorite ? "즐겨찾기에서 빼기" : "즐겨찾기 (더 자주 나와요)"} onClick={() => void w.favorite(m)}>
                     <HeartIcon width={16} height={16} fill={m.favorite ? "currentColor" : "none"} />
                   </button>
-                  {m.held ? (
-                    <button className="btn small" onClick={() => void w.resume(m.index)}>
-                      다시 시작
-                    </button>
-                  ) : (
-                    !hold && (
-                      <button className="btn small" aria-haspopup="menu" title="이 모니터만 멈춤" onClick={(e) => below(e.currentTarget, `${m.index}번 모니터만 멈춤`, holdItems(w, m.index))}>
-                        멈춤 <ChevronIcon width={12} height={12} className="wl-down" />
-                      </button>
-                    )
-                  )}
                   <button className="btn small" disabled={!has} title="이 사진을 다시 안 보이게 · Delete 키" onClick={() => askHide(m)}>
                     다시 안 보기
                   </button>

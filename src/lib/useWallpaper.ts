@@ -54,7 +54,8 @@ export function useWallpaper(api: Api, on: boolean, onToast: (msg: string, ms?: 
   useEffect(() => {
     if (!on) return;
     void load();
-    const sub = api.onWallpaper(() => {
+    const sub = api.onWallpaper((what) => {
+      if (what === "settings") return; // 설정 화면(WallpaperSettings)이 받는다
       setGoing(null);
       void load();
     });

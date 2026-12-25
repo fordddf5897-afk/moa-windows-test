@@ -1,0 +1,42 @@
+# 바탕화면 변경기(WallpaperChanger/)를 윈도우에서 빌드하고 시험한다. 0.25.0부터.
+# 그 코드는 이 저장소에 없고, 공개 시험 저장소에만 있다 (tools/public-copy.sh 의 셋째 값). 원래 저장소의 '윈도우 시험'과 같은 일.
+name: 바탕화면 변경기 윈도우 시험
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'WallpaperChanger/**'
+      - '.github/workflows/wallpaper-test.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: wallpaper-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: 빌드하고 시험
+        shell: pwsh
+        run: ./WallpaperChanger/tests/win/run.ps1
+      - name: 새 창 모습 올리기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wallpaper-shots
+          path: ${{ runner.temp }}/wc-shots/*.png
+          if-no-files-found: ignore
+      - name: 시험을 통과한 exe 올리기
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WallpaperChanger2-exe
+          path: WallpaperChanger/WallpaperChanger2.exe
+          if-no-files-found: error

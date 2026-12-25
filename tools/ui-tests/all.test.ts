@@ -12,3 +12,5 @@ import "./unwrap.test";
 import "./rules.test";
 import "./game-manage.test";
 import "./wallpaper.test";
+import "./tabs.test";
+import "./wall-settings.test";
